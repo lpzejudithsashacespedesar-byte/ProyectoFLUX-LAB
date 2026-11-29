@@ -374,7 +374,7 @@ namespace FluxLab.Nivel2
             {
                 if (puestos.Count < esperada.Count)
                 {
-                    escena.Magnus.Reir(0.6f);
+                    escena.Magnus?.Reir(0.6f);
                     return;
                 }
 
@@ -410,7 +410,7 @@ namespace FluxLab.Nivel2
                 return;
             }
 
-            escena.Magnus.Reir(0.9f);   // ingrediente correcto: Magnus se ríe
+            escena.Magnus?.Reir(0.9f);   // ingrediente correcto: Magnus se ríe
             if (config.mensajesAnimo)
                 escena.Elogio();
         }

@@ -119,6 +119,63 @@ NavMeshSettings:
     debug:
       m_Flags: 0
   m_NavMeshData: {fileID: 0}
+--- !u!1001 &817478943
+PrefabInstance:
+  m_ObjectHideFlags: 0
+  serializedVersion: 2
+  m_Modification:
+    serializedVersion: 3
+    m_TransformParent: {fileID: 0}
+    m_Modifications:
+    - target: {fileID: 1287138900218124144, guid: c9838744346d3fc4dbc66d7031fa8bcc, type: 3}
+      propertyPath: m_LocalPosition.x
+      value: 0
+      objectReference: {fileID: 0}
+    - target: {fileID: 1287138900218124144, guid: c9838744346d3fc4dbc66d7031fa8bcc, type: 3}
+      propertyPath: m_LocalPosition.y
+      value: 0
+      objectReference: {fileID: 0}
+    - target: {fileID: 1287138900218124144, guid: c9838744346d3fc4dbc66d7031fa8bcc, type: 3}
+      propertyPath: m_LocalPosition.z
+      value: 0
+      objectReference: {fileID: 0}
+    - target: {fileID: 1287138900218124144, guid: c9838744346d3fc4dbc66d7031fa8bcc, type: 3}
+      propertyPath: m_LocalRotation.w
+      value: 1
+      objectReference: {fileID: 0}
+    - target: {fileID: 1287138900218124144, guid: c9838744346d3fc4dbc66d7031fa8bcc, type: 3}
+      propertyPath: m_LocalRotation.x
+      value: 0
+      objectReference: {fileID: 0}
+    - target: {fileID: 1287138900218124144, guid: c9838744346d3fc4dbc66d7031fa8bcc, type: 3}
+      propertyPath: m_LocalRotation.y
+      value: 0
+      objectReference: {fileID: 0}
+    - target: {fileID: 1287138900218124144, guid: c9838744346d3fc4dbc66d7031fa8bcc, type: 3}
+      propertyPath: m_LocalRotation.z
+      value: 0
+      objectReference: {fileID: 0}
+    - target: {fileID: 1287138900218124144, guid: c9838744346d3fc4dbc66d7031fa8bcc, type: 3}
+      propertyPath: m_LocalEulerAnglesHint.x
+      value: 0
+      objectReference: {fileID: 0}
+    - target: {fileID: 1287138900218124144, guid: c9838744346d3fc4dbc66d7031fa8bcc, type: 3}
+      propertyPath: m_LocalEulerAnglesHint.y
+      value: 0
+      objectReference: {fileID: 0}
+    - target: {fileID: 1287138900218124144, guid: c9838744346d3fc4dbc66d7031fa8bcc, type: 3}
+      propertyPath: m_LocalEulerAnglesHint.z
+      value: 0
+      objectReference: {fileID: 0}
+    - target: {fileID: 6647361634203616378, guid: c9838744346d3fc4dbc66d7031fa8bcc, type: 3}
+      propertyPath: m_Name
+      value: EstudioMagnus
+      objectReference: {fileID: 0}
+    m_RemovedComponents: []
+    m_RemovedGameObjects: []
+    m_AddedGameObjects: []
+    m_AddedComponents: []
+  m_SourcePrefab: {fileID: 100100000, guid: c9838744346d3fc4dbc66d7031fa8bcc, type: 3}
 --- !u!1 &1209257134
 GameObject:
   m_ObjectHideFlags: 0
@@ -150,6 +207,8 @@ MonoBehaviour:
   m_EditorClassIdentifier: Assembly-CSharp::FluxLab.Nivel2.MesaDeFrascos
   nivel: 2
   config:
+    mostrarBienvenida: 1
+    conteoInicial: 1
     rondas: 3
     largoReceta: 3
     permitirRepetidos: 0
@@ -159,11 +218,30 @@ MonoBehaviour:
     usarVidas: 0
     repetirRecetaAlFallar: 0
     pistaPorDuda: 0
+    segundosParaPista: 5
+    segundosPorIngrediente: 0.9
+    pausaEntreIngredientes: 0.25
+    vidas: 3
     barajarBandeja: 0
     rondaEspejoFinal: 0
-    tiposDeRonda: []
+    tiposDeRonda: 
+    mensajesAnimo: 1
     anunciarEspejo: 0
+    segundosMensajesGrandes: 3.4
     estrellasParaAvanzar: 1
+    puntosPorAcierto: 150
+    cantidadBurbujas: 4
+    velocidadBurbujas: 34
+    fondoVivo: 1
+    frascosReaccionan: 1
+    burbujasFondo: 1
+    duracionVertido: 0.9
+    pausaTrasError: 2.8
+    cantidadChispas: 26
+    tamanoReacciones: 1.6
+    intensidadHumo: 1.2
+    fuerzaHervor: 1.2
+    segundosMezcla: 2
 --- !u!4 &1209257136
 Transform:
   m_ObjectHideFlags: 0
@@ -277,3 +355,4 @@ SceneRoots:
   m_Roots:
   - {fileID: 1681697219}
   - {fileID: 1209257136}
+  - {fileID: 817478943}

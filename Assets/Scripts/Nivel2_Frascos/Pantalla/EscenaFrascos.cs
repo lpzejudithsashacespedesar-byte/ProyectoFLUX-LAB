@@ -82,6 +82,8 @@ namespace FluxLab.Nivel2
         public CalderoVivo Caldero { get; private set; }
         public MagnusAnimado Magnus { get; private set; }
         public FrascosDelFondo FrascosFondo { get; private set; }
+        RawImage magnus3D;   // mangnus 3D
+        Animator animadorMagnus3D;
 
         /// <summary>Ronda de sombras: la receta se enciende como silueta oscura, sin color ni nombre.</summary>
         public bool RecetaEnSombras { get; set; }
@@ -277,13 +279,82 @@ namespace FluxLab.Nivel2
 
         void ConstruirMagnus(Transform padre)
         {
-            // Magnus con su personalización (pelo, túnica, gafas), parado sobre la mesa del fondo.
-            // En el juego solo usa Riendo y Sorprendido; el resto de la biblioteca está en Magnus/.
+            RenderTexture rtMagnus = Resources.Load<RenderTexture>("Personaje/Magnus_RT");
+            SkinnedMeshRenderer smrMagnus = BuscarMagnus3D();
+
+            if (rtMagnus != null && smrMagnus != null)
+            {
+                AplicarColores3D(smrMagnus);
+                animadorMagnus3D = smrMagnus.GetComponentInParent<Animator>(true);
+
+                var goMagnus = new GameObject("Magnus3D", typeof(RectTransform), typeof(CanvasRenderer), typeof(RawImage));
+                goMagnus.transform.SetParent(padre, false);
+                magnus3D = goMagnus.GetComponent<RawImage>();
+                magnus3D.texture = rtMagnus;
+                magnus3D.raycastTarget = false;
+
+                var rt = magnus3D.rectTransform;
+                rt.anchorMin = rt.anchorMax = new Vector2(0.5f, 0.5f);
+                rt.pivot = new Vector2(0.5f, 0f);
+                float alto = FondoFrascos.Actual.altoMagnus * 1.15f;
+                float proporcion = (float)rtMagnus.width / Mathf.Max(1, rtMagnus.height);
+                rt.sizeDelta = new Vector2(alto * proporcion, alto);
+                rt.anchoredPosition = FondoFrascos.Actual.PiesMagnus;
+                return;
+            }
+
+            // Respaldo 2D si alguna escena aún no tiene EstudioMagnus.
             var aspecto = PersonalizacionMagnus.Guardada;
             AspectoPoses.Precargar(aspecto, PoseMagnus.Normal, PoseMagnus.Riendo, PoseMagnus.Sorprendido,
                 PoseMagnus.Bailando, PoseMagnus.Saltando, PoseMagnus.Triste);
             Magnus = MagnusAnimado.Crear(padre, FondoFrascos.Actual.PiesMagnus, FondoFrascos.Actual.altoMagnus, aspecto, AjustesJuego.Accesorio == 1);
             Magnus.Quieto();
+        }
+
+        static SkinnedMeshRenderer BuscarMagnus3D()
+        {
+            foreach (var smr in Object.FindObjectsByType<SkinnedMeshRenderer>(FindObjectsInactive.Include, FindObjectsSortMode.None))
+            {
+                if (smr != null && smr.sharedMaterial != null && smr.sharedMaterial.HasProperty("_ColorTunica"))
+                    return smr;
+            }
+            return null;
+        }
+
+        static void AplicarColores3D(SkinnedMeshRenderer smr)
+        {
+            if (smr == null || smr.material == null)
+                return;
+
+            Color[] coloresPelo =
+            {
+                Color.white,
+                Hex("#8a5a32"),
+                Hex("#e2b34a"),
+                Hex("#c4483a"),
+                Hex("#e4ddd4")
+            };
+
+            Color[] coloresTunica =
+            {
+                Color.white,
+                Hex("#d64545"),
+                Hex("#3a78d8"),
+                Hex("#e2b53a"),
+                Hex("#3ea86a"),
+                Hex("#e07a2a")
+            };
+
+            int idxPelo = Mathf.Clamp(AjustesJuego.Pelo, 0, coloresPelo.Length - 1);
+            int idxTunica = Mathf.Clamp(AjustesJuego.ColorTunica, 0, coloresTunica.Length - 1);
+
+            Color tintePelo = coloresPelo[idxPelo];
+            tintePelo.a = 1f;
+            Color tinteTunica = coloresTunica[idxTunica];
+            tinteTunica.a = 1f;
+
+            smr.material.SetColor("_ColorPelo", tintePelo);
+            smr.material.SetColor("_ColorTunica", tinteTunica);
         }
 
         // El líquido vivo va encima del caldero pintado; sus efectos van en la capa de arriba.
@@ -1007,6 +1078,25 @@ namespace FluxLab.Nivel2
         /// </summary>
         public void PonerAnimo(AnimoMagnus siguiente)
         {
+            if (animadorMagnus3D != null)
+            {
+                if (siguiente == AnimoMagnus.Remueve)
+                {
+                    animadorMagnus3D.ResetTrigger("Explosion");
+                    animadorMagnus3D.ResetTrigger("Baile");
+                    animadorMagnus3D.SetTrigger("Caldero");
+                }
+                else if (siguiente == AnimoMagnus.SeEquivoca)
+                {
+                    animadorMagnus3D.ResetTrigger("Caldero");
+                    animadorMagnus3D.ResetTrigger("Baile");
+                    animadorMagnus3D.SetTrigger("Explosion");
+                }
+            }
+
+            if (Magnus == null)
+                return;
+
             switch (siguiente)
             {
                 case AnimoMagnus.Observa: Magnus.Observar(); break;
