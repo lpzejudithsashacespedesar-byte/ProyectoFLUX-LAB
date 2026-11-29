@@ -718,13 +718,53 @@ namespace FluxLab.Nivel2
             StartCoroutine(GatoFinal(gano));
 
             // Magnus a la izquierda: alegre si fue perfecto, contentito si pasó, triste dando ánimo si no.
-            var magnus = MagnusAnimado.Crear(raiz, new Vector2(-720f, -400f), 400f, PersonalizacionMagnus.Guardada, AjustesJuego.Accesorio == 1);
-            if (perfecto)
-                magnus.FinalAlegre();
-            else if (gano)
-                magnus.FinalContento();
+            // Si existe Magnus 3D en la escena, lo mostramos al frente del velo oscuro sin duplicarlo atrás.
+            RenderTexture rtMagnus = Resources.Load<RenderTexture>("Personaje/Magnus_RT");
+            Animator animador3D = BuscarAnimadorMagnus3D();
+            RawImage magnusFondo = null;
+
+            if (rtMagnus != null && animador3D != null)
+            {
+                foreach (var raw in FindObjectsByType<RawImage>(FindObjectsInactive.Include))
+                {
+                    if (raw.texture == rtMagnus && raw.gameObject.activeInHierarchy)
+                    {
+                        magnusFondo = raw;
+                        magnusFondo.gameObject.SetActive(false);
+                        break;
+                    }
+                }
+
+                var goMagnus = new GameObject("MagnusFinal3D", typeof(RectTransform), typeof(CanvasRenderer), typeof(RawImage));
+                goMagnus.transform.SetParent(raiz, false);
+                var imgMagnus = goMagnus.GetComponent<RawImage>();
+                imgMagnus.texture = rtMagnus;
+                imgMagnus.raycastTarget = false;
+
+                var rt = imgMagnus.rectTransform;
+                rt.anchorMin = rt.anchorMax = new Vector2(0.5f, 0.5f);
+                rt.pivot = new Vector2(0.5f, 0f);
+                float alto = 460f;
+                float proporcion = (float)rtMagnus.width / Mathf.Max(1, rtMagnus.height);
+                rt.sizeDelta = new Vector2(alto * proporcion, alto);
+                rt.anchoredPosition = new Vector2(-720f, -400f);
+
+                animador3D.ResetTrigger("Caldero");
+                animador3D.ResetTrigger("Explosion");
+                animador3D.ResetTrigger("Baile");
+                animador3D.SetTrigger(gano ? "Caldero" : "Explosion");
+            }
             else
-                magnus.FinalAnimo();
+            {
+                // Respaldo 2D si alguna escena no tiene EstudioMagnus.
+                var magnus = MagnusAnimado.Crear(raiz, new Vector2(-720f, -400f), 400f, PersonalizacionMagnus.Guardada, AjustesJuego.Accesorio == 1);
+                if (perfecto)
+                    magnus.FinalAlegre();
+                else if (gano)
+                    magnus.FinalContento();
+                else
+                    magnus.FinalAnimo();
+            }
 
             // Las estrellas aparecen una por una; las ganadas brillan y suenan.
             for (int i = 0; i < 3; i++)
@@ -777,6 +817,8 @@ namespace FluxLab.Nivel2
                 transparencia.alpha = 1f - k;
             });
             Destroy(grupo);
+            if (magnusFondo != null)
+                magnusFondo.gameObject.SetActive(true);
             gato.gameObject.SetActive(false);
             yield return Cerrar();
         }
@@ -955,6 +997,15 @@ namespace FluxLab.Nivel2
             const float c3 = c1 + 1f;
             float u = t - 1f;
             return 1f + c3 * u * u * u + c1 * u * u;
+        }
+        static Animator BuscarAnimadorMagnus3D()
+        {
+            foreach (var smr in FindObjectsByType<SkinnedMeshRenderer>(FindObjectsInactive.Include, FindObjectsSortMode.None))
+            {
+                if (smr != null && smr.sharedMaterial != null && smr.sharedMaterial.HasProperty("_ColorTunica"))
+                    return smr.GetComponentInParent<Animator>(true);
+            }
+            return null;
         }
 
         // Rebota varias veces antes de quedarse quieto.
