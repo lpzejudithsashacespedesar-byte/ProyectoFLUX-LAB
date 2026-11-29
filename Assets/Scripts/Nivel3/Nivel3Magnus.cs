@@ -4,8 +4,8 @@ using UnityEngine.UI;
 namespace FluxLab
 {
     /// <summary>
-    /// Magnus, el hechicero, igual que en la mesa de Brenda: mismo dibujo (con su pelo y su túnica)
-    /// y los mismos movimientos. Aquí solo se coloca sobre la mesa del nivel 3.
+    /// Magnus, el hechicero, en el Jardín de Luna (Nivel 3).
+    /// Usa el modelo 3D (EstudioMagnus + Magnus_RT) si está en la escena y conserva el 2D como respaldo.
     /// </summary>
     public class Nivel3Magnus : MonoBehaviour
     {
@@ -26,6 +26,12 @@ namespace FluxLab
         float duracion;
         Animo despues = Animo.Quieto;
 
+        bool es3D;
+        Animator animador3D;
+
+        public bool Es3D => es3D;
+        public Animator Animador3D => animador3D;
+
         public static Nivel3Magnus Crear(Transform padre, float x, float ySuelo)
         {
             // Sombra bajo los pies
@@ -35,20 +41,41 @@ namespace FluxLab
             var go = new GameObject("Magnus", typeof(RectTransform), typeof(CanvasRenderer), typeof(RawImage));
             go.transform.SetParent(padre, false);
             var cuerpo = go.GetComponent<RawImage>();
-            cuerpo.texture = AspectoMagnus.Crear();
-            if (cuerpo.texture == null)
-                cuerpo.texture = Resources.Load<Texture2D>("FluxLab/magnus");
             cuerpo.raycastTarget = false;
 
             var r = go.GetComponent<RectTransform>();
             r.anchorMin = r.anchorMax = new Vector2(0.5f, 0.5f);
             r.pivot = new Vector2(0.5f, 0.5f);
-            r.sizeDelta = new Vector2(140f, 380f);
 
             var magnus = go.AddComponent<Nivel3Magnus>();
             magnus.rect = r;
             magnus.sombra = sombraImg.rectTransform;
-            magnus.baseP = new Vector2(x, ySuelo + 190f);   // el centro queda a media altura sobre los pies
+
+            RenderTexture rtMagnus = Resources.Load<RenderTexture>("Personaje/Magnus_RT");
+            SkinnedMeshRenderer smrMagnus = BuscarMagnus3D();
+
+            if (rtMagnus != null && smrMagnus != null)
+            {
+                magnus.es3D = true;
+                magnus.animador3D = smrMagnus.GetComponentInParent<Animator>(true);
+                AplicarColores3D(smrMagnus);
+
+                cuerpo.texture = rtMagnus;
+                float alto = 440f;
+                float proporcion = (float)rtMagnus.width / Mathf.Max(1, rtMagnus.height);
+                r.sizeDelta = new Vector2(alto * proporcion, alto);
+                magnus.baseP = new Vector2(x, ySuelo + alto * 0.5f - 12f);
+                r.anchoredPosition = magnus.baseP;
+                return magnus;
+            }
+
+            // Respaldo 2D si no hay EstudioMagnus en la escena
+            cuerpo.texture = AspectoMagnus.Crear();
+            if (cuerpo.texture == null)
+                cuerpo.texture = Resources.Load<Texture2D>("FluxLab/magnus");
+
+            r.sizeDelta = new Vector2(140f, 380f);
+            magnus.baseP = new Vector2(x, ySuelo + 190f);
             r.anchoredPosition = magnus.baseP;
 
             if (AjustesJuego.Accesorio == 1)
@@ -66,10 +93,34 @@ namespace FluxLab
             reloj = 0f;
             duracion = segundos;
             despues = luego;
+
+            if (es3D && animador3D != null)
+            {
+                if (nuevo == Animo.Remueve || nuevo == Animo.Festeja)
+                {
+                    animador3D.ResetTrigger("Explosion");
+                    animador3D.ResetTrigger("Baile");
+                    animador3D.SetTrigger("Caldero");
+                }
+                else if (nuevo == Animo.SeEquivoca)
+                {
+                    animador3D.ResetTrigger("Caldero");
+                    animador3D.ResetTrigger("Baile");
+                    animador3D.SetTrigger("Explosion");
+                }
+            }
         }
 
         void Update()
         {
+            if (es3D)
+            {
+                rect.anchoredPosition = baseP;
+                rect.localRotation = Quaternion.identity;
+                rect.localScale = Vector3.one;
+                return;
+            }
+
             reloj += Time.deltaTime;
             float avance = duracion <= 0.01f ? 1f : Mathf.Clamp01(reloj / duracion);
             float respirar = Mathf.Sin(Time.time * 2.3f);
@@ -119,6 +170,52 @@ namespace FluxLab
             float escala = Mathf.Clamp(1f - elevacion / 70f, 0.62f, 1f);
             sombra.anchoredPosition = new Vector2(posicion.x, baseP.y - 190f - 4f);
             sombra.localScale = new Vector3(escala, escala, 1f);
+        }
+
+        static SkinnedMeshRenderer BuscarMagnus3D()
+        {
+            foreach (var smr in FindObjectsByType<SkinnedMeshRenderer>(FindObjectsInactive.Include))
+            {
+                if (smr != null && smr.sharedMaterial != null && smr.sharedMaterial.HasProperty("_ColorTunica"))
+                    return smr;
+            }
+            return null;
+        }
+
+        static void AplicarColores3D(SkinnedMeshRenderer smr)
+        {
+            if (smr == null || smr.material == null)
+                return;
+
+            Color[] coloresPelo =
+            {
+                Color.white,
+                Nivel3UI.Hex("#8a5a32"),
+                Nivel3UI.Hex("#e2b34a"),
+                Nivel3UI.Hex("#c4483a"),
+                Nivel3UI.Hex("#e4ddd4")
+            };
+
+            Color[] coloresTunica =
+            {
+                Color.white,
+                Nivel3UI.Hex("#d64545"),
+                Nivel3UI.Hex("#3a78d8"),
+                Nivel3UI.Hex("#e2b53a"),
+                Nivel3UI.Hex("#3ea86a"),
+                Nivel3UI.Hex("#e07a2a")
+            };
+
+            int idxPelo = Mathf.Clamp(AjustesJuego.Pelo, 0, coloresPelo.Length - 1);
+            int idxTunica = Mathf.Clamp(AjustesJuego.ColorTunica, 0, coloresTunica.Length - 1);
+
+            Color tintePelo = coloresPelo[idxPelo];
+            tintePelo.a = 1f;
+            Color tinteTunica = coloresTunica[idxTunica];
+            tinteTunica.a = 1f;
+
+            smr.material.SetColor("_ColorPelo", tintePelo);
+            smr.material.SetColor("_ColorTunica", tinteTunica);
         }
     }
 }

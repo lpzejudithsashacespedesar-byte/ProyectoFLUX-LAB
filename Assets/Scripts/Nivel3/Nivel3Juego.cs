@@ -1069,6 +1069,8 @@ namespace FluxLab
             var titulo = Nivel3UI.Texto(panel.transform, sinVidas ? "¡Ay, nooo!" : Nivel3Textos.ResultadoTitulo, 84, sinVidas ? Nivel3UI.Hex("#e84040") : Nivel3UI.Hex("#ffd86b"), new Vector2(0f, 370f), new Vector2(1100f, 110f), TextAnchor.MiddleCenter, true);
             titulo.color = sinVidas ? Nivel3UI.Hex("#e84040") : Nivel3UI.Hex("#ffd86b");
 
+
+
             // Estrellas
             var imagenesEstrella = new Image[3];
             for (int i = 0; i < 3; i++)
@@ -1099,6 +1101,30 @@ namespace FluxLab
 
             Nivel3UI.Boton(panel.transform, "Continuar", new Vector2(190f, -330f), new Vector2(500f, 124f), Salir, 52);
             Nivel3UI.Boton(panel.transform, "Repetir", new Vector2(-340f, -330f), new Vector2(340f, 104f), Reiniciar, 42);
+
+            // Magnus 3D al costado del panel de resultados: baila en bucle si completó el nivel
+            RenderTexture rtMagnus = Resources.Load<RenderTexture>("Personaje/Magnus_RT");
+            if (rtMagnus != null && magnus != null && magnus.Es3D && magnus.Animador3D != null)
+            {
+                var goMagnusRes = new GameObject("MagnusResultado3D", typeof(RectTransform), typeof(CanvasRenderer), typeof(RawImage));
+                goMagnusRes.transform.SetParent(panelRaiz.transform, false);
+                var imgMagnusRes = goMagnusRes.GetComponent<RawImage>();
+                imgMagnusRes.texture = rtMagnus;
+                imgMagnusRes.raycastTarget = false;
+
+                var rtRes = imgMagnusRes.rectTransform;
+                rtRes.anchorMin = rtRes.anchorMax = new Vector2(0.5f, 0.5f);
+                rtRes.pivot = new Vector2(0.5f, 0f);
+                float altoRes = 500f;
+                float propRes = (float)rtMagnus.width / Mathf.Max(1, rtMagnus.height);
+                rtRes.sizeDelta = new Vector2(altoRes * propRes, altoRes);
+                rtRes.anchoredPosition = new Vector2(-740f, -430f);
+
+                magnus.Animador3D.ResetTrigger("Caldero");
+                magnus.Animador3D.ResetTrigger("Explosion");
+                magnus.Animador3D.ResetTrigger("Baile");
+                magnus.Animador3D.SetTrigger(sinVidas ? "Explosion" : "Baile");
+            }
 
             // Las estrellas se encienden una por una
             Sonar("hechizo", 0.6f);
