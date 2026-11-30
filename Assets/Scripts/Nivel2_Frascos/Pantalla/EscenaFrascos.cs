@@ -920,6 +920,117 @@ namespace FluxLab.Nivel2
                 brillosReceta[i].color = new Color(0.55f, 0.4f, 0.28f, 0.28f);
             }
         }
+        public IEnumerator MezclarFigurasDelPergamino()
+        {
+            const float duracionCruce = 0.112f;
+            const int cantidadCruces = 34;
+                        Sprite estrella = SpriteArchivo("Menu/estrella.png");
+            if (estrella != null)
+            {
+                for (int figura = 0; figura < 3; figura++)
+                    host.StartCoroutine(AnimarLuces(figura));
+            }
+
+            IEnumerator AnimarLuces(int figura)
+            {
+               const float duracion = cantidadCruces * duracionCruce;
+                Transform gema = gemasReceta[figura].transform;
+                Image[] luces = new Image[2];
+
+                for (int i = 0; i < luces.Length; i++)
+                {
+                    float lado = i == 0 ? 17f : 11f;
+                    luces[i] = Imagen(gema, "Chispa", estrella, Vector2.zero,
+                        new Vector2(lado, lado), true);
+                    luces[i].raycastTarget = false;
+                          Color tono = i == 0
+                        ? new Color(1f, 0.76f, 0.20f)
+                        : new Color(0.35f, 0.92f, 1f);
+
+                    Image halo = Imagen(luces[i].transform, "HaloMagico",
+                        FormasUI.Humo, Vector2.zero, new Vector2(90f, 90f), true);
+                    halo.color = new Color(tono.r, tono.g, tono.b, 0.8f);
+                    halo.raycastTarget = false;
+
+                    Image centro = Imagen(luces[i].transform, "CentroLuminoso",
+                        FormasUI.Humo, Vector2.zero, new Vector2(28f, 28f), true);
+                    centro.color = new Color(1f, 0.98f, 0.85f, 0.85f);
+                    centro.raycastTarget = false;
+                    Object.Destroy(luces[i].gameObject, duracion);
+                }
+
+                for (float t = 0f; t < duracion; t += Time.deltaTime)
+                {
+                    float brillo = Mathf.Clamp01((duracion - t) / 0.3f);
+                    for (int i = 0; i < luces.Length; i++)
+                    {
+                        if (luces[i] == null) continue;
+                        float angulo = t * 9f + figura * 2f + i * Mathf.PI;
+                        float faseCruce = Mathf.Repeat(t / duracionCruce, 1f);
+                        float destello = Mathf.Sin(faseCruce * Mathf.PI);
+                        luces[i].rectTransform.localScale = Vector3.one * (0.75f + 0.65f * destello);
+                        luces[i].rectTransform.anchoredPosition = new Vector2(
+                            Mathf.Cos(angulo) * 34f, Mathf.Sin(angulo) * 21f);
+                        luces[i].color = new Color(1f, 0.94f, 0.65f, brillo);
+                    }
+                    yield return null;
+                }
+            }
+            int[] figuraEnPuesto = { 1, 2, 0 };
+            Vector2[] origenGema = new Vector2[3];
+            Vector2[] origenNombre = new Vector2[3];
+
+            for (int i = 0; i < 3; i++)
+            {
+                origenGema[i] = gemasReceta[i].rectTransform.anchoredPosition;
+                origenNombre[i] = nombresReceta[i].rectTransform.anchoredPosition;
+            }
+
+            void Colocar(int figura, Vector2 posicion)
+            {
+                Vector2 recorrido = posicion - huecosReceta[figura].anchoredPosition;
+                gemasReceta[figura].rectTransform.anchoredPosition =
+                    origenGema[figura] + recorrido;
+                nombresReceta[figura].rectTransform.anchoredPosition =
+                    origenNombre[figura] + recorrido;
+            }
+
+            for (int i = 0; i < 3; i++)
+                Colocar(figuraEnPuesto[i], huecosReceta[i].anchoredPosition);
+
+            for (int cruce = 0; cruce < cantidadCruces; cruce++)
+            {
+                int izquierda = cruce % 2;
+                int derecha = izquierda + 1;
+                int primera = figuraEnPuesto[izquierda];
+                int segunda = figuraEnPuesto[derecha];
+                Vector2 a = huecosReceta[izquierda].anchoredPosition;
+                Vector2 b = huecosReceta[derecha].anchoredPosition;
+
+               for (float t = 0f; t < duracionCruce; t += Time.deltaTime)
+                {
+                    float avance = Mathf.SmoothStep(0f, 1f, t / duracionCruce);
+                    float curva = Mathf.Sin(avance * Mathf.PI);
+                    Vector2 arco = Vector2.up * (26f * curva);
+
+                    Colocar(primera, Vector2.Lerp(a, b, avance) + arco);
+                    Colocar(segunda, Vector2.Lerp(b, a, avance) - arco);
+                    gemasReceta[primera].rectTransform.localRotation =
+                        Quaternion.Euler(0f, 0f, -18f * curva);
+                    gemasReceta[segunda].rectTransform.localRotation =
+                        Quaternion.Euler(0f, 0f, 18f * curva);
+
+                    yield return null;
+                }
+
+                Colocar(primera, b);
+                Colocar(segunda, a);
+                gemasReceta[primera].rectTransform.localRotation = Quaternion.identity;
+                gemasReceta[segunda].rectTransform.localRotation = Quaternion.identity;
+                figuraEnPuesto[izquierda] = segunda;
+                figuraEnPuesto[derecha] = primera;
+            }
+        }
 
         /// <summary>
         /// Cuántos frascos van en el caldero. Reemplaza a las figuras que el nivel 1 muestra encima.
@@ -1046,6 +1157,31 @@ namespace FluxLab.Nivel2
                 if (animar)
                     host.StartCoroutine(Pop(carta));
             }
+        }
+                public IEnumerator IntercambiarFrascos(IngredientKind[] orden, int a, int b)
+        {
+            RectTransform primero = cartas[orden[a]];
+            RectTransform segundo = cartas[orden[b]];
+            Vector2 inicio = LugarEnBandeja(a);
+            Vector2 destino = LugarEnBandeja(b);
+            const float duracion = 0.5f;
+
+            for (float tiempo = 0f; tiempo < duracion; tiempo += Time.deltaTime)
+            {
+                float avance = Mathf.SmoothStep(0f, 1f, tiempo / duracion);
+                Vector2 arco = Vector2.up * (45f * Mathf.Sin(avance * Mathf.PI));
+
+                primero.anchoredPosition = Vector2.Lerp(inicio, destino, avance) + arco;
+                segundo.anchoredPosition = Vector2.Lerp(destino, inicio, avance) - arco;
+                yield return null;
+            }
+
+            primero.anchoredPosition = destino;
+            segundo.anchoredPosition = inicio;
+
+            IngredientKind anterior = orden[a];
+            orden[a] = orden[b];
+            orden[b] = anterior;
         }
 
         void AcomodarHuecos()

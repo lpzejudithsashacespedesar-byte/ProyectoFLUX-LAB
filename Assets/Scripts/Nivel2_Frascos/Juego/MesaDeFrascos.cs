@@ -243,7 +243,7 @@ namespace FluxLab.Nivel2
                         yield return EncenderReceta();
                     escena.RecetaEnSombras = false;
                     escena.EnfocarReceta(false);  // y vuelve a su lugar cuando te toca
-
+                   
                     escena.Mensaje(espejo ? "Ahora ponla en el caldero AL REVÉS." : "Ahora repítela en el caldero.", espejo ? "#8d3d36" : "#5a3b24");
                 }
 
@@ -290,7 +290,10 @@ namespace FluxLab.Nivel2
         IEnumerator MostrarRecetaCompleta()
         {
             float total = Mathf.Max(0.5f, config.segundosRecetaCompleta);
+
             escena.MostrarRecetaCompleta(receta);
+            if (nivel == 2 && receta.Count == 3)
+            StartCoroutine(escena.MezclarFigurasDelPergamino());
             escena.Sonar("FluxLab/Audio/click");
             float restante = total;
             while (restante > 0f)
