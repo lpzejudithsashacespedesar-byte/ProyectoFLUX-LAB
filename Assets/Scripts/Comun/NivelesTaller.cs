@@ -72,6 +72,7 @@ namespace FluxLab
         {
             if (nivel == 2) return "Nivel2_Frascos";
             if (nivel == 4) return "Nivel4_Cristal";   // Torre de Cristal
+            if (nivel == 5) return "Nivel5_CalderoMayor";
             return "MesaDeAlquimia";
         }
 

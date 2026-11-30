@@ -46,7 +46,10 @@ namespace FluxLab.Nivel2
         Text nombrePocion;
         Text avisoTexto;
         RectTransform botones;
+        Image menuImagen;
+        Image reintentarImagen;
         Image siguienteImagen;
+        Image mapaImagen;
         Text siguienteTexto;
         MagnusAnimado magnus;
         RawImage magnus3D;
@@ -280,15 +283,15 @@ namespace FluxLab.Nivel2
             go.transform.SetParent(transform, false);
             botones = go.GetComponent<RectTransform>();
 
-            escena.BotonMadera(botones, "MENÚ", new Vector2(-650f, -462f), new Vector2(220f, 86f), 26, irAlMenu, 0f, false);
-            escena.BotonMadera(botones, "REINTENTAR", new Vector2(-330f, -462f), new Vector2(290f, 92f), 28, reintentar, 0f, false);
+            menuImagen = escena.BotonMadera(botones, "MENÚ", new Vector2(-650f, -462f), new Vector2(220f, 86f), 26, irAlMenu, 0f, false);
+            reintentarImagen = escena.BotonMadera(botones, "REINTENTAR", new Vector2(-330f, -462f), new Vector2(290f, 92f), 28, reintentar, 0f, false);
             siguienteImagen = escena.BotonMadera(botones, "SIGUIENTE NIVEL", new Vector2(110f, -458f), new Vector2(400f, 104f), 30, () =>
             {
                 if (haySiguiente)
                     siguiente?.Invoke();
             }, 0f, false);
             siguienteTexto = siguienteImagen.GetComponentInChildren<Text>();
-            escena.BotonMadera(botones, "MAPA", new Vector2(600f, -462f), new Vector2(220f, 86f), 26, irAlMapa, 0f, false);
+            mapaImagen = escena.BotonMadera(botones, "MAPA", new Vector2(600f, -462f), new Vector2(220f, 86f), 26, irAlMapa, 0f, false);
         }
 
         // ───────────────────────── Mostrar ─────────────────────────
@@ -334,9 +337,11 @@ namespace FluxLab.Nivel2
 
         IEnumerator Secuencia(EscenaFrascos.Resultado r)
         {
+            int nivel = NivelResultado ?? MesaDeFrascos.Nivel;
+            bool esUltimoNivel = nivel >= NivelesTaller.Lista.Length;
             int estrellasGanadas = RecetaFrascos.Estrellas(r.aciertos, r.rondas, r.seRompieron);
             gano = r.pasa;
-            haySiguiente = r.haySiguiente;
+            haySiguiente = !esUltimoNivel && r.haySiguiente;
             int precision = r.rondas <= 0 ? 0 : Mathf.RoundToInt(r.aciertos * 100f / r.rondas);
             bool perfecto = r.pasa && estrellasGanadas >= 3;
 
@@ -351,15 +356,35 @@ namespace FluxLab.Nivel2
             nombrePocion.text = PremioResultado != null
                 ? (r.pasa ? "Premio:  " + PremioResultado : "Completa el nivel para ganar Vistazo x2")
                 : (r.pasa ? "Poción ganada:  " + (PocionResultado ?? FondoFrascos.Actual.pocion) : "Esta vez no hay poción");
-            avisoTexto.text = r.aviso;
+            avisoTexto.text = esUltimoNivel
+                ? (r.pasa ? "¡Completaste todos los talleres del maestro!" : "Consigue 2 estrellas para dominar el Caldero Mayor.")
+                : r.aviso;
             pocion.gameObject.SetActive(r.pasa);
             peanaPocion.SetActive(r.pasa);
             brilloPocion.gameObject.SetActive(r.pasa);
             placaPocion.anchoredPosition = new Vector2(160f, r.pasa ? -352f : -250f);
 
-            siguienteTexto.text = r.haySiguiente ? "SIGUIENTE NIVEL" : "AÚN CERRADO";
-            siguienteImagen.color = r.haySiguiente ? Color.white : new Color(0.55f, 0.52f, 0.5f, 1f);
-            siguienteImagen.GetComponent<Button>().interactable = r.haySiguiente;
+            mapaImagen.color = Color.white;
+            if (esUltimoNivel)
+            {
+                siguienteImagen.gameObject.SetActive(false);
+                menuImagen.rectTransform.anchoredPosition = new Vector2(-430f, -462f);
+                reintentarImagen.rectTransform.anchoredPosition = new Vector2(-50f, -462f);
+                mapaImagen.rectTransform.anchoredPosition = new Vector2(360f, -460f);
+                mapaImagen.rectTransform.sizeDelta = new Vector2(280f, 94f);
+            }
+            else
+            {
+                siguienteImagen.gameObject.SetActive(true);
+                menuImagen.rectTransform.anchoredPosition = new Vector2(-650f, -462f);
+                reintentarImagen.rectTransform.anchoredPosition = new Vector2(-330f, -462f);
+                mapaImagen.rectTransform.anchoredPosition = new Vector2(600f, -462f);
+                mapaImagen.rectTransform.sizeDelta = new Vector2(220f, 86f);
+
+                siguienteTexto.text = haySiguiente ? "SIGUIENTE NIVEL" : "AÚN CERRADO";
+                siguienteImagen.color = haySiguiente ? Color.white : new Color(0.55f, 0.52f, 0.5f, 1f);
+                siguienteImagen.GetComponent<Button>().interactable = haySiguiente;
+            }
 
             // Todo empieza escondido.
             velo.color = new Color(0.05f, 0.03f, 0.07f, 0f);
@@ -551,9 +576,11 @@ namespace FluxLab.Nivel2
                         Vector2.one * Random.Range(18f, 30f), Color.white, Vector2.zero, 0.6f, 0f, 120f, 0.4f);
             }
 
-            // "Siguiente nivel" late para invitar a seguir.
+            // "Siguiente nivel" late para invitar a seguir (o "Mapa" en el último nivel).
             if (haySiguiente && botones.anchoredPosition.y > -10f)
                 siguienteImagen.color = Color.Lerp(Color.white, new Color(1f, 0.92f, 0.65f, 1f), (Mathf.Sin(t * 4f) + 1f) * 0.5f);
+            else if (gano && !siguienteImagen.gameObject.activeSelf && botones.anchoredPosition.y > -10f)
+                mapaImagen.color = Color.Lerp(Color.white, new Color(1f, 0.92f, 0.65f, 1f), (Mathf.Sin(t * 4f) + 1f) * 0.5f);
 
             // Si pasó el nivel: magia suave en vez de confeti (destellos que titilan y luciérnagas doradas que suben).
             if (gano && velo.color.a > 0.3f)
@@ -593,9 +620,17 @@ namespace FluxLab.Nivel2
         {
             chispas.Emitir(new ParticulasUI.Rafaga
             {
-                forma = FormasUI.Destello, cantidad = cantidad, centro = ALocal(posicionMundo), dispersion = new Vector2(20f, 10f),
-                color = color, angulo = new Vector2(0f, 360f), rapidez = new Vector2(200f, 480f),
-                vida = new Vector2(0.5f, 0.9f), tamano = new Vector2(18f, 36f), gravedad = 250f, giro = 240f
+                forma = FormasUI.Destello,
+                cantidad = cantidad,
+                centro = ALocal(posicionMundo),
+                dispersion = new Vector2(20f, 10f),
+                color = color,
+                angulo = new Vector2(0f, 360f),
+                rapidez = new Vector2(200f, 480f),
+                vida = new Vector2(0.5f, 0.9f),
+                tamano = new Vector2(18f, 36f),
+                gravedad = 250f,
+                giro = 240f
             });
         }
 
