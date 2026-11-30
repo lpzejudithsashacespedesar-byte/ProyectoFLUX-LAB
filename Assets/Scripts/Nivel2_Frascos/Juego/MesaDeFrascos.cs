@@ -2,6 +2,7 @@ using System.Collections;
 using System.Collections.Generic;
 using UnityEngine;
 using UnityEngine.SceneManagement;
+using Poder = FluxLab.LogrosJuego.Poder;
 
 namespace FluxLab.Nivel2
 {
@@ -36,6 +37,13 @@ namespace FluxLab.Nivel2
         int racha;
         int rachaMaxima;
         bool turnoAbierto;
+        bool memorizando;
+        bool tiempoLento;
+        bool mirandoOtraVez;
+        bool escudoArmado;
+        bool pistaVisible;
+        BarraPoderes Poderes => escena.Poderes;
+        float PasoMemoria => Time.deltaTime * (tiempoLento ? 0.55f : 1f);
         bool vertiendo;
         bool enPausa;
         bool preguntandoSalir;
@@ -51,6 +59,9 @@ namespace FluxLab.Nivel2
 
         bool Detenido => enPausa || preguntandoSalir;
 
+        /// <summary>
+        /// Carga la configuración de este taller y conecta el escenario con las acciones de la partida.
+        /// </summary>
         void Awake()
         {
             Time.timeScale = 1f;
@@ -62,6 +73,7 @@ namespace FluxLab.Nivel2
             escena.Construir(config, new EscenaFrascos.Acciones
             {
                 elegir = Elegir,
+                usarPoder = UsarPoder,
                 vaciar = Vaciar,
                 pausar = Pausar,
                 continuar = Continuar,
@@ -93,6 +105,7 @@ namespace FluxLab.Nivel2
         void Update()
         {
             escena.AnimarBandeja();
+            Poderes.Animar(escudoArmado);
 
             if (Input.GetKeyDown(KeyCode.Escape))
             {
@@ -121,6 +134,9 @@ namespace FluxLab.Nivel2
 
         // ───────────────────────── Flujo del nivel ─────────────────────────
 
+        /// <summary>
+        /// Restablece la partida y sus indicadores para comenzar o reintentar el taller.
+        /// </summary>
         public void Empezar()
         {
             StopAllCoroutines();
@@ -131,6 +147,8 @@ namespace FluxLab.Nivel2
             escena.MostrarConfirmarSalir(false);
             partida++;
             vertiendo = false;
+            memorizando = tiempoLento = mirandoOtraVez = escudoArmado = pistaVisible = false;
+            Poderes.Ocultar();
             puntos = 0;
             aciertos = 0;
             errores = 0;
@@ -149,6 +167,10 @@ namespace FluxLab.Nivel2
             StartCoroutine(Sesion());
         }
 
+        // Coordina la bienvenida, las rondas y los resultados de los niveles 2, 4 y 5.
+        /// <summary>
+        /// Coordina la bienvenida y las rondas de los niveles 2, 4 y 5. Termina al completar las rondas o agotar las vidas.
+        /// </summary>
         IEnumerator Sesion()
         {
             escena.Marcador(1, config.rondas, puntos);
@@ -166,6 +188,7 @@ namespace FluxLab.Nivel2
                 yield return escena.Bienvenida.Conteo();
             escena.Bienvenida.gameObject.SetActive(false);
             escena.SoltarMaderas();
+            Poderes.Mostrar();
 
             for (ronda = 1; ronda <= config.rondas; ronda++)
             {
@@ -174,6 +197,8 @@ namespace FluxLab.Nivel2
                 if (escena.Vidas.Quedan <= 0)
                     break;
             }
+
+            Poderes.Ocultar();
 
             // Nuevo: mensaje de motivación al terminar (o de ánimo si se rompieron los frascos).
             if (config.mensajesAnimo)
@@ -186,12 +211,16 @@ namespace FluxLab.Nivel2
             Terminar();
         }
 
+        /// <summary>
+        /// Genera la receta y prepara el orden que debe reproducir el jugador. Según la configuración, muestra la receta completa o por ingredientes.
+        /// </summary>
         IEnumerator Ronda()
         {
             ConfigFrascos.TipoRonda tipo = config.TipoDe(ronda);
             bool espejo = ConfigFrascos.EsEspejo(tipo);
             bool sombras = ConfigFrascos.EsSombra(tipo);
             receta = RecetaFrascos.Generar(Mathf.Clamp(config.largoReceta, 1, EscenaFrascos.MaxReceta), config.permitirRepetidos);
+            // La receta visible conserva su orden. En espejo se valida contra una copia invertida.
             esperada = RecetaFrascos.Esperada(receta, espejo);
             pistaUsada = false;   // la pista por duda es una sola por ronda (aunque se repita la receta)
 
@@ -237,10 +266,13 @@ namespace FluxLab.Nivel2
                     escena.EnfocarReceta(true);   // nuevo: el pergamino crece mientras se dicta la receta
                     yield return new WaitForSeconds(0.6f);
 
+                    tiempoLento = false;
+                    memorizando = true;
                     if (config.recetaCompleta)
                         yield return MostrarRecetaCompleta();
                     else
                         yield return EncenderReceta();
+                    memorizando = false;
                     escena.RecetaEnSombras = false;
                     escena.EnfocarReceta(false);  // y vuelve a su lugar cuando te toca
                    
@@ -257,7 +289,7 @@ namespace FluxLab.Nivel2
                 {
                     // Pista por duda: si pasa un rato sin poner nada, una sola vez por ronda.
                     // (Time.time no avanza en pausa, así que la pausa no cuenta.)
-                    if (config.pistaPorDuda && !pistaUsada && !vertiendo && !Detenido
+                    if (config.pistaPorDuda && !pistaUsada && !vertiendo && !Detenido && !mirandoOtraVez
                         && puestos.Count < esperada.Count && Time.time - ultimaJugada >= config.segundosParaPista)
                     {
                         pistaUsada = true;
@@ -273,7 +305,7 @@ namespace FluxLab.Nivel2
                 {
                     sigueDesdeElError = true;
                     if (posicionFallo >= 0 && posicionFallo < puestos.Count)
-                        puestos.RemoveRange(posicionFallo, puestos.Count - posicionFallo);
+                        RetirarIngredientes(posicionFallo);
                     yield return new WaitForSeconds(Mathf.Max(1.5f, config.pausaTrasError));
                     continue;
                 }
@@ -287,6 +319,9 @@ namespace FluxLab.Nivel2
         }
 
         // Como en el nivel 1: la receta se ve entera unos segundos y después se tapa.
+        /// <summary>
+        /// Presenta todos los ingredientes a la vez durante el tiempo de observación configurado.
+        /// </summary>
         IEnumerator MostrarRecetaCompleta()
         {
             float total = Mathf.Max(0.5f, config.segundosRecetaCompleta);
@@ -298,7 +333,7 @@ namespace FluxLab.Nivel2
             float restante = total;
             while (restante > 0f)
             {
-                restante -= Time.deltaTime;
+                restante -= PasoMemoria;
                 escena.Temporizador("Recuerda: " + Mathf.Max(0f, restante).ToString("0.0", System.Globalization.CultureInfo.InvariantCulture) + "s",
                     Mathf.Clamp01(restante / total));
                 yield return null;
@@ -308,6 +343,9 @@ namespace FluxLab.Nivel2
         }
 
         // Nuevo en el nivel 2: la receta aparece ingrediente por ingrediente.
+        /// <summary>
+        /// Ilumina los ingredientes en secuencia y actualiza el indicador de tiempo mientras se muestran.
+        /// </summary>
         IEnumerator EncenderReceta()
         {
             float porIngrediente = Mathf.Max(0.1f, config.segundosPorIngrediente);
@@ -322,8 +360,8 @@ namespace FluxLab.Nivel2
                 float reloj = 0f;
                 while (reloj < porIngrediente)
                 {
-                    reloj += Time.deltaTime;
-                    transcurrido += Time.deltaTime;
+                    reloj += PasoMemoria;
+                    transcurrido += PasoMemoria;
                     escena.Temporizador("Frasco " + (i + 1) + " de " + receta.Count, 1f - transcurrido / total);
                     yield return null;
                 }
@@ -332,8 +370,8 @@ namespace FluxLab.Nivel2
                 reloj = 0f;
                 while (reloj < pausa)
                 {
-                    reloj += Time.deltaTime;
-                    transcurrido += Time.deltaTime;
+                    reloj += PasoMemoria;
+                    transcurrido += PasoMemoria;
                     escena.Temporizador("Frasco " + (i + 1) + " de " + receta.Count, 1f - transcurrido / total);
                     yield return null;
                 }
@@ -343,11 +381,15 @@ namespace FluxLab.Nivel2
         // ───────────────────────── Jugadas ─────────────────────────
 
         // Elegir lanza el frasco; la jugada se revisa cuando el chorro cae (AlCaer).
+        /// <summary>
+        /// Inicia la animación de vertido para el ingrediente elegido si el turno admite una nueva selección.
+        /// </summary>
         public void Elegir(IngredientKind tipo)
         {
-            if (!turnoAbierto || vertiendo || Detenido || puestos.Count >= esperada.Count)
+            if (!turnoAbierto || vertiendo || Detenido || mirandoOtraVez || puestos.Count >= esperada.Count)
                 return;
 
+            OcultarPista();
             vertiendo = true;
             int esta = partida;
             IngredientKind? anterior = puestos.Count > 0 ? puestos[puestos.Count - 1] : (IngredientKind?)null;
@@ -360,6 +402,9 @@ namespace FluxLab.Nivel2
             });
         }
 
+        /// <summary>
+        /// Registra el ingrediente al terminar el vertido y aplica la regla del nivel: validar la posición de inmediato o revisar la mezcla completa.
+        /// </summary>
         void AlCaer(IngredientKind tipo, IngredientKind? anterior)
         {
             vertiendo = false;
@@ -393,7 +438,8 @@ namespace FluxLab.Nivel2
                 {
                     escena.IngredienteCorrecto = esperada[malo];
                     posicionFallo = malo;
-                    Fallar();
+                    if (!BloquearError(malo))
+                        Fallar();
                 }
                 return;
             }
@@ -403,7 +449,8 @@ namespace FluxLab.Nivel2
             {
                 escena.IngredienteCorrecto = esperada[posicion];
                 posicionFallo = posicion;
-                Fallar();
+                if (!BloquearError(posicion))
+                    Fallar();
                 return;
             }
 
@@ -420,8 +467,9 @@ namespace FluxLab.Nivel2
 
         public void Vaciar()
         {
-            if (!turnoAbierto || vertiendo || Detenido || puestos.Count == 0)
+            if (!turnoAbierto || vertiendo || Detenido || mirandoOtraVez || puestos.Count == 0)
                 return;
+            OcultarPista();
             puestos.Clear();
             ultimaJugada = Time.time;
             escena.Avance(0, esperada.Count);
@@ -429,6 +477,118 @@ namespace FluxLab.Nivel2
             escena.Sonar("FluxLab/Audio/click");
         }
 
+        // Tiempo lento se usa al observar. Las demás ayudas requieren un turno abierto y ningún vertido en curso.
+        void UsarPoder(Poder poder)
+        {
+            if (Detenido || !Poderes.Comprobar(poder, escudoArmado))
+                return;
+
+            if (poder == Poder.Lento)
+            {
+                if (!memorizando)
+                {
+                    Poderes.Avisar("Actívalo mientras se muestra la receta");
+                    return;
+                }
+                if (Poderes.Inventario.Gastar(poder))
+                {
+                    tiempoLento = true;
+                    Poderes.Avisar("Tiempo lento activado");
+                    Poderes.Refrescar(escudoArmado);
+                }
+                return;
+            }
+
+            if (!turnoAbierto || mirandoOtraVez || vertiendo)
+            {
+                Poderes.Avisar("Úsalo durante tu turno, entre ingredientes");
+                return;
+            }
+
+            if (poder == Poder.Deshacer && puestos.Count == 0)
+            {
+                Poderes.Avisar("Todavía no echaste ingredientes");
+                return;
+            }
+
+            if (!Poderes.Inventario.Gastar(poder))
+                return;
+
+            switch (poder)
+            {
+                case Poder.Mirada:
+                    StartCoroutine(OtraMirada());
+                    break;
+                case Poder.Pista:
+                    pistaVisible = true;
+                    escena.EncenderIngrediente(esperada, puestos.Count);
+                    escena.AvisarDuda(esperada[puestos.Count]);
+                    Poderes.Avisar("Pista para el siguiente ingrediente");
+                    break;
+                case Poder.Deshacer:
+                    OcultarPista();
+                    RetirarIngredientes(puestos.Count - 1);
+                    Poderes.Avisar("Quitaste el último ingrediente");
+                    break;
+                case Poder.Escudo:
+                    escudoArmado = true;
+                    Poderes.Avisar("El escudo protege el próximo error");
+                    break;
+            }
+            Poderes.Refrescar(escudoArmado);
+        }
+
+        IEnumerator OtraMirada()
+        {
+            mirandoOtraVez = true;
+            escena.MostrarRecetaCompleta(receta);
+            Poderes.Avisar("Otra mirada a la receta");
+            yield return new WaitForSeconds(2.1f);
+            escena.EncenderIngrediente(esperada, pistaVisible ? puestos.Count : -1);
+            ultimaJugada = Time.time;
+            mirandoOtraVez = false;
+        }
+
+        void OcultarPista()
+        {
+            if (!pistaVisible)
+                return;
+
+            pistaVisible = false;
+            escena.EncenderIngrediente(esperada, -1);
+        }
+
+        /// <summary>
+        /// Elimina la mezcla desde la posición indicada y sincroniza la lista, el caldero y el indicador de avance.
+        /// </summary>
+        void RetirarIngredientes(int desde)
+        {
+            puestos.RemoveRange(desde, puestos.Count - desde);
+            escena.Caldero.RetirarDesde(desde);
+            escena.Avance(puestos.Count, esperada.Count);
+            ultimaJugada = Time.time;
+        }
+
+        // El escudo conserva lo que estaba bien, retira desde el primer error y evita que se pierda una vida por ese fallo.
+        /// <summary>
+        /// Si el escudo está activo, lo consume, deshace la mezcla desde el error y evita la pérdida de una vida.
+        /// </summary>
+        bool BloquearError(int desde)
+        {
+            if (!escudoArmado)
+                return false;
+
+            escudoArmado = false;
+            RetirarIngredientes(desde);
+            escena.PonerAnimo(AnimoMagnus.Quieto);
+            Poderes.Avisar("El escudo absorbió el error");
+            Poderes.Refrescar(false);
+            return true;
+        }
+
+        /// <summary>
+        /// Registra la receta correcta, suma el puntaje y actualiza la racha y la interfaz.
+        /// </summary>
         void Acertar()
         {
             CerrarTurno();
@@ -448,6 +608,9 @@ namespace FluxLab.Nivel2
             escena.Marcador(ronda, config.rondas, puntos);
         }
 
+        /// <summary>
+        /// Registra el error, actualiza las vidas y presenta la respuesta que corresponda a la configuración de la ronda.
+        /// </summary>
         void Fallar()
         {
             falloEnRonda = true;
@@ -500,6 +663,10 @@ namespace FluxLab.Nivel2
             tiemposRespuesta.Add(Mathf.Max(0f, Time.time - inicioTurno));
         }
 
+        // Guarda el puntaje y abre el taller siguiente si se cumplen las estrellas mínimas.
+        /// <summary>
+        /// Calcula el resultado, guarda las estadísticas y desbloquea el taller siguiente si se cumplen sus requisitos.
+        /// </summary>
         void Terminar()
         {
             turnoAbierto = false;
@@ -514,11 +681,16 @@ namespace FluxLab.Nivel2
             string aviso = seRompieron
                 ? "Se rompieron los frascos. ¡Inténtalo otra vez!"
                 : pasa ? "" : "Necesitas " + config.estrellasParaAvanzar + " estrellas para abrir " + siguiente + ".";
-            if (pasa && AjustesJuego.NivelAlcanzado == Nivel)
+            int logrosAntes = LogrosJuego.Mascara();
+            if (pasa && Nivel < NivelesTaller.Lista.Length && AjustesJuego.NivelAlcanzado == Nivel)
             {
                 AjustesJuego.AvanzarNivel();
                 aviso = "Se abrió " + siguiente + ".";
             }
+
+            string premios = LogrosJuego.NombresNuevos(logrosAntes, LogrosJuego.Mascara());
+            if (premios.Length > 0)
+                aviso = "Desbloqueaste " + premios + ".";
 
             float promedio = 0f;
             for (int i = 0; i < tiemposRespuesta.Count; i++)

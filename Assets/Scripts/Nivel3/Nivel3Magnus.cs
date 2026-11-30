@@ -59,6 +59,7 @@ namespace FluxLab
                 magnus.es3D = true;
                 magnus.animador3D = smrMagnus.GetComponentInParent<Animator>(true);
                 AplicarColores3D(smrMagnus);
+                CosmeticosMagnus.AplicarGuardados(smrMagnus);
 
                 cuerpo.texture = rtMagnus;
                 float alto = 440f;

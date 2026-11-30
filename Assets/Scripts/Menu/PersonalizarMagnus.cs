@@ -17,6 +17,7 @@ namespace FluxLab
             public string nombre;
             public int nivel;
             public Color color;
+            public string icono;
         }
 
         static readonly Pieza[] Pelos =
@@ -41,34 +42,36 @@ namespace FluxLab
         static readonly Pieza[] Accesorios =
         {
             new Pieza { nombre = "Ninguno", nivel = 1 },
-            new Pieza { nombre = "Frasco", nivel = 1 },
-            new Pieza { nombre = "Capa", nivel = 3 },
-            new Pieza { nombre = "Medallón", nivel = 4 }
+            new Pieza { nombre = "Frasco arcano", nivel = 1, icono = "frasco_morado" },
+            new Pieza { nombre = "Capa violeta", nivel = 3, icono = "capa" },
+            new Pieza { nombre = "Medallón rubí", nivel = 4, icono = "gem_red_circle" },
+            new Pieza { nombre = "Broche lunar", nivel = 2, icono = "gem_orange_crescent" },
+            new Pieza { nombre = "Amuleto verde", nivel = 5, icono = "gem_green_square" }
         };
 
         static readonly Pieza[] Efectos =
         {
             new Pieza { nombre = "Ninguno", nivel = 1 },
-            new Pieza { nombre = "Brillo", nivel = 1 },
-            new Pieza { nombre = "Estrellas", nivel = 3 },
-            new Pieza { nombre = "Aura", nivel = 5 }
+            new Pieza { nombre = "Brillo dorado", nivel = 1, icono = "gem_red_circle", color = Hex("#ffc05c") },
+            new Pieza { nombre = "Estrellas", nivel = 3, icono = "gem_yellow_star" },
+            new Pieza { nombre = "Aura violeta", nivel = 5, icono = "aura", color = Hex("#6946b8") },
+            new Pieza { nombre = "Órbita turquesa", nivel = 4, icono = "gem_blue_triangle", color = Hex("#5ee8dc") },
+            new Pieza { nombre = "Brasas", nivel = 2, icono = "gem_orange_crescent", color = Hex("#ffa14d") }
         };
 
-        static readonly string[] Categorias = { "Pelo", "Cuerpo", "Accesorio", "Efecto" };
-        static readonly string[] Detalles = { "Color", "Color", "Piezas", "Magia" };
+        static readonly string[] Categorias = { "Pelo", "Túnicas", "Accesorios", "Efectos" };
+        static readonly string[] Detalles = { "Estilos", "Colores", "Piezas", "Magia" };
 
         Font font;
         Texture2D baseMagnus;
-        Texture2D baseTunica;
         Texture2D capaTextura;
-        Texture2D estrella;
-        Texture2D medallon;
-        Texture2D frasco;
         Texture2D brilloTextura;
-        Texture2D[] cabezas;
+        readonly System.Collections.Generic.Dictionary<string, Texture2D> iconos = new();
+        SkinnedMeshRenderer modelo;
+        CosmeticosMagnus cosmeticos;
+        RenderTexture renderMagnus;
         readonly Texture2D[,] aspectos = new Texture2D[5, 6];
         RawImage vista;
-        RawImage vistaCabeza;
         RawImage capa;
         RawImage broche;
         RawImage aura;
@@ -85,7 +88,6 @@ namespace FluxLab
         readonly RawImage[] muestrasOpcion = new RawImage[6];
         readonly Text[] textosOpcion = new Text[6];
         readonly Text[] candados = new Text[6];
-        readonly Image[] marcosColor = new Image[6];
         Text aviso;
         Text nivelTexto;
 
@@ -96,20 +98,17 @@ namespace FluxLab
                 font = Resources.GetBuiltinResource<Font>("Arial.ttf");
 
             baseMagnus = Recortar(Leer("Personaje/magnus.png"));
-            baseTunica = Recortar(Leer("Personaje/tunica_0.png"));
-            cabezas = new[]
-            {
-                baseMagnus,
-                RecortarBase(Leer("Personaje/pelo_despeinado.png"), 0.04f),
-                RecortarBase(Leer("Personaje/pelo_puntas.png"), 0.08f),
-                RecortarBase(Leer("Personaje/pelo_feliz.png"), 0.2f),
-                RecortarBase(Leer("Personaje/pelo_sorpresa.png"), 0.16f)
-            };
             capaTextura = CrearCapa();
             brilloTextura = CrearBrillo();
-            estrella = TexturaDeSprite("FluxLab/gem_yellow_star");
-            medallon = TexturaDeSprite("FluxLab/gem_red_circle");
-            frasco = TexturaDeSprite("FluxLab/frasco_morado");
+            iconos["capa"] = capaTextura;
+            iconos["aura"] = brilloTextura;
+            foreach (Pieza pieza in Accesorios)
+                CargarIcono(pieza.icono);
+            foreach (Pieza pieza in Efectos)
+                CargarIcono(pieza.icono);
+            modelo = GameObject.Find("EstudioMagnus")?.GetComponentInChildren<SkinnedMeshRenderer>(true);
+            cosmeticos = CosmeticosMagnus.Para(modelo);
+            renderMagnus = modelo != null ? Resources.Load<RenderTexture>("Personaje/Magnus_RT") : null;
             pelo = IndiceValido(Pelos, AjustesJuego.Pelo);
             color = IndiceValido(TunicaColores, AjustesJuego.ColorTunica);
             accesorio = IndiceValido(Accesorios, AjustesJuego.Accesorio);
@@ -158,7 +157,6 @@ namespace FluxLab
             ConstruirFigura(raiz);
             ConstruirCategorias(raiz, boton);
             ConstruirOpciones(raiz);
-            ConstruirColores(raiz);
             ConstruirPie(raiz, boton);
             Refrescar();
         }
@@ -184,10 +182,8 @@ namespace FluxLab
             vista.raycastTarget = true; // Permite recibir el ratón sobre el personaje
             vista.gameObject.AddComponent<RotarMagnusUI>(); // Conecta el giro 360°
             EncajarAlto(vista, 330f);
-            vistaCabeza = Imagen(grupo.transform, "Cabeza", cabezas[1], new Vector2(0f, 120f), 120f);
-            vistaCabeza.gameObject.SetActive(false);
 
-            broche = Imagen(grupo.transform, "Broche", estrella, new Vector2(8f, 18f), 36f);
+            broche = Imagen(grupo.transform, "Accesorio", null, new Vector2(0f, 18f), 36f);
 
             var efectos = new GameObject("Efectos", typeof(RectTransform));
             efectos.transform.SetParent(grupo.transform, false);
@@ -251,7 +247,9 @@ namespace FluxLab
                 int indice = i;
                 var boton = marco.GetComponent<Button>();
                 boton.targetGraphic = imagen;
+                boton.navigation = new Navigation { mode = Navigation.Mode.None };
                 boton.onClick.AddListener(() => ElegirOpcion(indice));
+                marco.AddComponent<HoverScale>().scale = 1.035f;
 
                 var muestra = Imagen(marco.transform, "Muestra", Texture2D.whiteTexture, new Vector2(0f, 18f), 46f, 46f);
                 muestrasOpcion[i] = muestra;
@@ -261,47 +259,13 @@ namespace FluxLab
                 textosOpcion[i].rectTransform.sizeDelta = new Vector2(132f, 48f);
 
                 candados[i] = Texto(marco.transform, "", 15, Hex("#6a4030"), FontStyle.Bold);
-                candados[i].rectTransform.anchoredPosition = new Vector2(0f, 22f);
-                candados[i].rectTransform.sizeDelta = new Vector2(120f, 28f);
+                candados[i].rectTransform.anchoredPosition = new Vector2(0f, 51f);
+                candados[i].rectTransform.sizeDelta = new Vector2(124f, 25f);
             }
 
             aviso = Texto(raiz, "", 20, Hex("#fff4e0"), FontStyle.Bold);
-            aviso.rectTransform.anchoredPosition = new Vector2(620f, -20f);
+            aviso.rectTransform.anchoredPosition = new Vector2(657f, -72f);
             aviso.rectTransform.sizeDelta = new Vector2(460f, 56f);
-        }
-
-        void ConstruirColores(Transform raiz)
-        {
-            Sprite panel = Resources.Load<Sprite>("FluxLab/panel_beige");
-            for (int i = 0; i < TunicaColores.Length; i++)
-            {
-                var marco = new GameObject("Color" + i, typeof(RectTransform), typeof(CanvasRenderer), typeof(Image), typeof(Button));
-                marco.transform.SetParent(raiz, false);
-                var rect = marco.GetComponent<RectTransform>();
-                rect.anchorMin = rect.anchorMax = new Vector2(0.5f, 0.5f);
-                rect.sizeDelta = new Vector2(118f, 86f);
-                rect.anchoredPosition = new Vector2(-310f + i * 128f, -392f);
-                var imagen = marco.GetComponent<Image>();
-                imagen.sprite = panel;
-                imagen.type = Image.Type.Sliced;
-                marcosColor[i] = imagen;
-                int indice = i;
-                var boton = marco.GetComponent<Button>();
-                boton.targetGraphic = imagen;
-                boton.onClick.AddListener(() => ElegirColor(indice));
-
-                var muestra = new GameObject("Muestra", typeof(RectTransform), typeof(CanvasRenderer), typeof(Image));
-                muestra.transform.SetParent(marco.transform, false);
-                var muestraRect = muestra.GetComponent<RectTransform>();
-                muestraRect.anchorMin = muestraRect.anchorMax = new Vector2(0.5f, 0.5f);
-                muestraRect.sizeDelta = new Vector2(36f, 36f);
-                muestraRect.anchoredPosition = new Vector2(0f, 14f);
-                muestra.GetComponent<Image>().color = TunicaColores[i].color;
-
-                var etiqueta = Texto(marco.transform, TunicaColores[i].nombre, 13, Hex("#3b2a22"), FontStyle.Bold);
-                etiqueta.rectTransform.anchoredPosition = new Vector2(0f, -24f);
-                etiqueta.rectTransform.sizeDelta = new Vector2(110f, 36f);
-            }
         }
 
         void ConstruirPie(Transform raiz, Texture2D boton)
@@ -329,6 +293,9 @@ namespace FluxLab
             Contorno(texto, new Color(0.25f, 0.12f, 0.05f, 0.9f));
         }
 
+        /// <summary>
+        /// Aplica la opción a la vista previa si cumple su requisito de nivel.
+        /// </summary>
         void ElegirOpcion(int indice)
         {
             Pieza[] lista = ListaActual();
@@ -352,19 +319,6 @@ namespace FluxLab
             Refrescar();
         }
 
-        void ElegirColor(int indice)
-        {
-            if (AjustesJuego.NivelAlcanzado < TunicaColores[indice].nivel)
-            {
-                aviso.text = "Ese color se abre en el nivel " + TunicaColores[indice].nivel + ".";
-                return;
-            }
-
-            color = indice;
-            aviso.text = "";
-            Refrescar();
-        }
-
         void Restablecer()
         {
             var rotador = vista.GetComponent<RotarMagnusUI>();
@@ -374,35 +328,29 @@ namespace FluxLab
             accesorio = 0;
             efecto = 0;
             categoria = 0;
-            aviso.text = "Magnus quedo como al principio.\nPulsa Guardar y salir si quieres conservarlo.";
+            aviso.text = "Magnus quedó como al principio.\nPulsa Guardar y salir si quieres conservarlo.";
             Refrescar();
         }
 
+        /// <summary>
+        /// Actualiza el modelo y los indicadores de selección en las tarjetas del vestidor.
+        /// </summary>
         void Refrescar()
         {
             AplicarAspecto();
             ActualizarColor3D();
 
-            capa.gameObject.SetActive(accesorio == 2);
-            capa.color = TunicaColores[color].color;
-            broche.gameObject.SetActive(accesorio == 1 || accesorio == 3);
-            if (accesorio == 1)
+            if (cosmeticos != null && renderMagnus != null)
             {
-                broche.texture = frasco;
-                broche.rectTransform.anchoredPosition = new Vector2(-48f, -42f);
-                EncajarAlto(broche, 62f);
+                cosmeticos.Aplicar(accesorio, efecto);
+                capa.gameObject.SetActive(false);
+                broche.gameObject.SetActive(false);
+                aura.gameObject.SetActive(false);
             }
-            else if (accesorio == 3)
+            else
             {
-                broche.texture = medallon;
-                broche.rectTransform.anchoredPosition = new Vector2(0f, 6f);
-                EncajarAlto(broche, 34f);
+                MostrarAdornos2D();
             }
-
-            Color luz = color == 0 ? Hex("#f0d78a") : TunicaColores[color].color;
-            aura.gameObject.SetActive(efecto == 1 || efecto == 3);
-            aura.color = new Color(luz.r, luz.g, luz.b, efecto == 3 ? 0.7f : 0.42f);
-            ArmarEfecto();
 
             for (int i = 0; i < marcosCategoria.Length; i++)
                 marcosCategoria[i].color = i == categoria ? Color.white : new Color(0.62f, 0.54f, 0.44f, 1f);
@@ -417,16 +365,10 @@ namespace FluxLab
                     continue;
                 bool abierto = AjustesJuego.NivelAlcanzado >= lista[i].nivel;
                 bool activo = abierto && i == seleccionado;
-                marcosOpcion[i].color = activo ? Hex("#fff1c2") : abierto ? Hex("#f4ead7") : Hex("#d9d3c8");
+                marcosOpcion[i].color = activo ? Hex("#ffdd8a") : abierto ? Hex("#f4ead7") : Hex("#b9a991");
                 PintarMuestra(i, abierto);
                 textosOpcion[i].text = lista[i].nombre;
-                candados[i].text = abierto ? "" : "Nv. " + lista[i].nivel;
-            }
-
-            for (int i = 0; i < marcosColor.Length; i++)
-            {
-                bool abierto = AjustesJuego.NivelAlcanzado >= TunicaColores[i].nivel;
-                marcosColor[i].color = i == color && abierto ? Hex("#fff1c2") : abierto ? Hex("#f4ead7") : Hex("#d9d3c8");
+                candados[i].text = activo ? "Equipado" : abierto ? "" : "Nivel " + lista[i].nivel;
             }
 
             if (nivelTexto != null)
@@ -455,115 +397,111 @@ namespace FluxLab
             return efecto;
         }
 
-        void ArmarEfecto()
+        void MostrarAdornos2D()
         {
-            for (int i = efectoRaiz.childCount - 1; i >= 0; i--)
-                Destroy(efectoRaiz.GetChild(i).gameObject);
-
-            if (efecto == 2 && estrella != null)
+            capa.gameObject.SetActive(accesorio == 2);
+            capa.color = Hex("#51419c");
+            broche.gameObject.SetActive(accesorio > 0 && accesorio != 2);
+            if (broche.gameObject.activeSelf)
             {
-                for (int i = 0; i < 4; i++)
-                {
-                    var imagen = Imagen(efectoRaiz, "Estrella" + i, estrella, Vector2.zero, 28f);
-                    imagen.rectTransform.pivot = new Vector2(0.5f, 0.5f);
-                }
+                broche.texture = iconos[Accesorios[accesorio].icono];
+                broche.rectTransform.anchoredPosition = accesorio == 1 ? new Vector2(-73f, -90f) : new Vector2(12f, -49f);
+                EncajarAlto(broche, accesorio == 1 ? 65f : 44f);
+            }
+
+            aura.gameObject.SetActive(efecto == 1 || efecto == 3);
+            aura.color = efecto == 3 ? Hex("#a685ff") : Hex("#ffc05c");
+            for (int i = 0; i < efectoRaiz.childCount; i++)
+                efectoRaiz.GetChild(i).gameObject.SetActive(false);
+            if (efecto == 0 || efecto == 1 || efecto == 3)
+                return;
+
+            Texture2D icono = iconos[Efectos[efecto].icono];
+            for (int i = 0; i < 6; i++)
+            {
+                var mote = i < efectoRaiz.childCount
+                    ? efectoRaiz.GetChild(i).GetComponent<RawImage>()
+                    : Imagen(efectoRaiz, "Partícula", icono, Vector2.zero, 28f);
+                mote.texture = icono;
+                mote.gameObject.SetActive(true);
             }
         }
 
         void AnimarEfecto()
         {
-            if (efectoRaiz == null)
-                return;
-            if (efecto == 1 && aura != null)
+            if (aura.gameObject.activeSelf)
             {
-                float pulso = 0.96f + Mathf.Sin(Time.time * 1.4f) * 0.04f;
+                float pulso = 1f + Mathf.Sin(Time.time * 1.7f) * 0.07f;
                 aura.rectTransform.localScale = new Vector3(pulso, pulso, 1f);
             }
-            else if (efecto == 2)
+
+            for (int i = 0; i < efectoRaiz.childCount; i++)
             {
-                for (int i = 0; i < efectoRaiz.childCount; i++)
-                {
-                    var rect = efectoRaiz.GetChild(i) as RectTransform;
-                    float angulo = Time.time * 1.3f + i * Mathf.PI * 0.5f;
-                    rect.anchoredPosition = new Vector2(Mathf.Cos(angulo) * 78f, 170f + Mathf.Sin(angulo) * 70f);
-                }
-            }
-            else if (efecto == 3 && aura != null)
-            {
-                float pulso = 1f + Mathf.Sin(Time.time * 2.2f) * 0.08f;
-                aura.rectTransform.localScale = new Vector3(pulso, pulso, 1f);
+                var rect = (RectTransform)efectoRaiz.GetChild(i);
+                float angulo = Time.time * 1.4f + i * Mathf.PI / 3f;
+                rect.anchoredPosition = new Vector2(Mathf.Cos(angulo) * 135f, Mathf.Sin(angulo) * 118f);
             }
         }
 
+        // La interfaz muestra la textura que renderiza la cámara de Magnus, con una ilustración como respaldo.
         void AplicarAspecto()
         {
-            vistaCabeza.gameObject.SetActive(false);
-
-            // Cargar la vista 3D generada por la cámara
-            RenderTexture rt = Resources.Load<RenderTexture>("Personaje/Magnus_RT");
-            if (rt != null)
-            {
-                vista.texture = rt;
-            }
-            else
-            {
-                vista.texture = Aspecto(pelo, color);
-            }
-
-            EncajarAlto(vista, 880f); //Es parte de el tamaño de personaje de Magnus
+            vista.texture = renderMagnus != null ? renderMagnus : Aspecto(pelo, color);
+            EncajarAlto(vista, renderMagnus != null ? 880f : 565f);
             vista.rectTransform.anchoredPosition = Vector2.zero;
             vista.color = Color.white;
         }
 
         void ActualizarColor3D()
         {
-            try
-            {
-                // Usamos la función actualizada para Unity 6+
-                SkinnedMeshRenderer smr = UnityEngine.Object.FindAnyObjectByType<SkinnedMeshRenderer>();
+            if (modelo == null || modelo.sharedMaterial == null)
+                return;
 
-                if (smr != null && smr.material != null)
-                {
-                    Color tinteTunica = (color == 0) ? Color.white : TunicaColores[color].color;
-                    Color tintePelo = (pelo == 0) ? Color.white : Pelos[pelo].color;
-
-                    // Aseguramos que el cabello no sea transparente
-                    tintePelo.a = 1f;
-
-                    smr.material.SetColor("_ColorTunica", tinteTunica);
-                    smr.material.SetColor("_ColorPelo", tintePelo);
-                }
-            }
-            catch (System.Exception e)
-            {
-                Debug.LogWarning("Buscando modelo 3D: " + e.Message);
-            }
+            var propiedades = new MaterialPropertyBlock();
+            modelo.GetPropertyBlock(propiedades);
+            propiedades.SetColor("_ColorTunica", color == 0 ? Color.white : TunicaColores[color].color);
+            propiedades.SetColor("_ColorPelo", pelo == 0 ? Color.white : Pelos[pelo].color);
+            modelo.SetPropertyBlock(propiedades);
         }
 
         void PintarMuestra(int indice, bool abierto)
         {
             RawImage muestra = muestrasOpcion[indice];
+            Pieza pieza = ListaActual()[indice];
+            muestra.gameObject.SetActive(categoria < 2 || pieza.icono != null);
+            muestra.rectTransform.anchoredPosition = new Vector2(0f, 15f);
             if (categoria == 0)
             {
-                muestra.gameObject.SetActive(true);
                 muestra.texture = Aspecto(indice, 0);
-                muestra.color = abierto ? Color.white : new Color(1f, 1f, 1f, 0.4f);
-                EncajarAlto(muestra, 92f);
-                muestra.rectTransform.anchoredPosition = new Vector2(0f, 12f);
+                muestra.color = new Color(1f, 1f, 1f, abierto ? 1f : 0.5f);
+                EncajarAlto(muestra, 70f);
                 return;
             }
 
             if (categoria == 1)
             {
-                muestra.gameObject.SetActive(abierto);
                 muestra.texture = Texture2D.whiteTexture;
-                muestra.color = TunicaColores[indice].color;
+                muestra.color = pieza.color;
                 muestra.rectTransform.sizeDelta = new Vector2(42f, 42f);
-                muestra.rectTransform.anchoredPosition = new Vector2(0f, 18f);
                 return;
             }
 
-            muestra.gameObject.SetActive(false);
+            if (pieza.icono == null)
+                return;
+
+            muestra.texture = iconos[pieza.icono];
+            Color tinte = pieza.color.a > 0f ? pieza.color : Color.white;
+            if (pieza.icono == "capa")
+                tinte = Hex("#51419c");
+            tinte.a = abierto ? 1f : 0.5f;
+            muestra.color = tinte;
+            EncajarAlto(muestra, pieza.icono == "aura" ? 78f : 54f);
+        }
+
+        void CargarIcono(string nombre)
+        {
+            if (nombre != null && !iconos.ContainsKey(nombre))
+                iconos.Add(nombre, TexturaDeSprite("FluxLab/" + nombre));
         }
 
         Texture2D Aspecto(int indicePelo, int indiceColor)
@@ -673,6 +611,9 @@ namespace FluxLab
             return copia;
         }
 
+        /// <summary>
+        /// Persiste la apariencia elegida y regresa al menú principal.
+        /// </summary>
         void Guardar()
         {
             AjustesJuego.Pelo = pelo;
@@ -697,7 +638,7 @@ namespace FluxLab
             fuente.clip = clip;
             fuente.loop = true;
             fuente.playOnAwake = false;
-            fuente.volume = AjustesJuego.MusicaActiva ? 0.42f : 0f;
+            fuente.volume = 0.42f * AjustesJuego.NivelMusica;
             fuente.Play();
         }
 

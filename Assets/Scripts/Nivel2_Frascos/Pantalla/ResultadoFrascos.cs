@@ -354,7 +354,7 @@ namespace FluxLab.Nivel2
             mejorTexto.text = "Mejor puntaje:  " + r.mejorPuntaje;
             // La poción solo se gana si pasó el nivel; si no, la placa solo da el aviso.
             nombrePocion.text = PremioResultado != null
-                ? (r.pasa ? "Premio:  " + PremioResultado : "Completa el nivel para ganar Vistazo x2")
+                ? (r.pasa ? "Premio:  " + PremioResultado : "Completa el nivel para ganar los poderes")
                 : (r.pasa ? "Poción ganada:  " + (PocionResultado ?? FondoFrascos.Actual.pocion) : "Esta vez no hay poción");
             avisoTexto.text = esUltimoNivel
                 ? (r.pasa ? "¡Completaste todos los talleres del maestro!" : "Consigue 2 estrellas para dominar el Caldero Mayor.")

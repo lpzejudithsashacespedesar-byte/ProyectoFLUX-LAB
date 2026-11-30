@@ -286,7 +286,7 @@ namespace FluxLab
         {
             Cambiar(Estado.Canta, 1.1f);
             if (chirrido != null && AjustesJuego.EfectosActivos)
-                voz.PlayOneShot(chirrido, volumenChirrido);
+                voz.PlayOneShot(chirrido, volumenChirrido * AjustesJuego.NivelEfectos);
             StartCoroutine(TextoFlotante());
             while (estado == Estado.Canta)
                 yield return null;
@@ -369,7 +369,7 @@ namespace FluxLab
         IEnumerator DistraerCo(int saltos)
         {
             if (chirrido != null && AjustesJuego.EfectosActivos)
-                voz.PlayOneShot(chirrido, volumenChirrido);
+                voz.PlayOneShot(chirrido, volumenChirrido * AjustesJuego.NivelEfectos);
 
             // Salta una y otra vez de una repisa a la más lejana: cada arco pasa por encima del pergamino
             for (int n = 0; n < saltos; n++)

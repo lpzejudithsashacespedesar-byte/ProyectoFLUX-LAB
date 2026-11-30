@@ -19,6 +19,10 @@ namespace FluxLab.Nivel2
             IngredientKind.Lagrima
         };
 
+        /// <summary>
+        /// Genera una secuencia aleatoria a partir del catálogo de ingredientes.
+        /// </summary>
+        /// <param name="repetidos">Permite reutilizar ingredientes en la receta, siempre que no se repitan consecutivamente.</param>
         public static List<IngredientKind> Generar(int largo, bool repetidos)
         {
             var receta = new List<IngredientKind>();
@@ -55,6 +59,9 @@ namespace FluxLab.Nivel2
             return esperada;
         }
 
+        /// <summary>
+        /// Devuelve si la posición existe y si el ingrediente elegido coincide con el que la receta espera en esa posición.
+        /// </summary>
         public static bool AciertaEn(List<IngredientKind> esperada, int posicion, IngredientKind elegido)
         {
             return posicion >= 0 && posicion < esperada.Count && esperada[posicion] == elegido;
@@ -70,6 +77,9 @@ namespace FluxLab.Nivel2
             return seRompieron ? Mathf.Min(estrellas, 1) : estrellas;
         }
 
+        /// <summary>
+        /// Crea una copia del arreglo y cambia el orden de sus elementos sin modificar el catálogo original.
+        /// </summary>
         public static IngredientKind[] Barajar(IngredientKind[] origen)
         {
             var copia = (IngredientKind[])origen.Clone();

@@ -200,18 +200,13 @@ namespace FluxLab
         bool escudoArmado;
         bool miradaActiva;
         int pistaIndice = -1;
-        GameObject barraPoderes;
-        RectTransform[] anclasPoder;
-        Image[] fondoPoder;
-        Image[] lucesPoder;
-        Image[] candadoPoder;
-        Text[] marcaPoder;
-        Text avisoPoder;
-        float poderesDesde;
-        int cartelId;
+        BarraPoderes poderes;
         static readonly Vector2 RecetaGrande = new Vector2(20f, 188f);
         const float EscalaRecetaGrande = 1.42f;
 
+        /// <summary>
+        /// Carga los recursos y construye la escena del taller. Si el mapa seleccionó el nivel 3, delega la partida en Nivel3Juego.
+        /// </summary>
         void Awake()
         {
             // El nivel 3 tiene su propio código (carpeta Nivel3); aquí solo se le cede el control.
@@ -243,6 +238,9 @@ namespace FluxLab
             built = true;
         }
 
+        /// <summary>
+        /// Aplica la apariencia de Magnus y, en el nivel 1, abre el tutorial antes de iniciar la partida.
+        /// </summary>
         void Start()
         {
             AplicarColoresMagnus3D();
@@ -277,9 +275,12 @@ namespace FluxLab
             AudioListener.pause = false;
         }
 
+        /// <summary>
+        /// Actualiza las animaciones y recibe los atajos de pausa, ingredientes y vaciado. Solo acepta ingredientes cuando el turno está abierto.
+        /// </summary>
         void Update()
         {
-            AnimarPoderes();
+            poderes?.Animar(escudoArmado);
             AnimarMagnus();
             AnimarFestejo();
 
@@ -327,6 +328,9 @@ namespace FluxLab
             SceneManager.LoadScene("MapaNiveles");
         }
 
+        /// <summary>
+        /// Reinicia puntos, aciertos y estado de los poderes. Inicia una secuencia nueva de rondas.
+        /// </summary>
         public void BeginSession()
         {
             if (!built)
@@ -342,17 +346,13 @@ namespace FluxLab
                 panelSalir.SetActive(false);
 
             StopAllCoroutines();
-            LogrosJuego.PrepararVisita();
             memorizando = false;
             tiempoExtra = 0f;
             lentoSiguiente = false;
             escudoArmado = false;
             miradaActiva = false;
             pistaIndice = -1;
-            if (barraPoderes != null)
-                barraPoderes.SetActive(true);
-            poderesDesde = Time.unscaledTime;
-            RefrescarPoderes();
+            poderes?.Mostrar(AjustesJuego.NivelSeleccionado == 1);
             score = 0;
             correct = 0;
             racha = 0;
@@ -384,6 +384,10 @@ namespace FluxLab
             StartCoroutine(Session());
         }
 
+        /// <summary>
+        /// Recibe el ingrediente elegido desde el teclado o la bandeja. Si hay animación de vertido, pospone el registro hasta que termina.
+        /// </summary>
+        /// <param name="kind">Tipo de ingrediente asociado a la carta o a la tecla.</param>
         public void TryAdd(IngredientKind kind)
         {
             if (!inputOpen || vertiendo || placed.Count >= largoReceta)
@@ -408,6 +412,9 @@ namespace FluxLab
             ColocarIngrediente(kind);
         }
 
+        /// <summary>
+        /// Agrega el ingrediente a la mezcla y actualiza los huecos. Cuando se completa la cantidad esperada, valida la secuencia y registra el resultado.
+        /// </summary>
         void ColocarIngrediente(IngredientKind kind)
         {
             placed.Add(kind);
@@ -440,8 +447,8 @@ namespace FluxLab
                     timerTexto.text = "Escudo";
                 PlayOne("hechizo");
                 buho?.MirarCaldero();
-                RefrescarPoderes();
-                StartCoroutine(CartelPoder("El escudo aguantó"));
+                poderes?.Refrescar(escudoArmado);
+                poderes?.Avisar("El escudo aguantó");
                 return;
             }
 
@@ -494,6 +501,9 @@ namespace FluxLab
             UpdateHud();
         }
 
+        /// <summary>
+        /// Borra los ingredientes colocados durante el turno actual y actualiza los huecos de la mezcla.
+        /// </summary>
         public void Vaciar()
         {
             if (!inputOpen || vertiendo || placed.Count == 0)
@@ -504,6 +514,9 @@ namespace FluxLab
             PlayOne("click");
         }
 
+        /// <summary>
+        /// Ejecuta las rondas en orden, espera a que termine cada una y abre los resultados al finalizar la partida.
+        /// </summary>
         IEnumerator Session()
         {
             if (vistaJardin)
@@ -518,6 +531,9 @@ namespace FluxLab
             ShowResult();
         }
 
+        /// <summary>
+        /// Prepara la secuencia, controla el tiempo de observación y oculta la receta antes de habilitar la entrada con inputOpen.
+        /// </summary>
         IEnumerator Round()
         {
             BarajarBandeja();
@@ -559,6 +575,7 @@ namespace FluxLab
                 yield return null;
             }
 
+            // Aquí termina la observación. Se oculta la secuencia antes de abrir el turno.
             memorizando = false;
             ShowRecipe(false);
             EnfocarReceta(false);
@@ -578,6 +595,9 @@ namespace FluxLab
             yield return new WaitForSeconds(vistaJardin ? 2.4f : 1.35f);
         }
 
+        /// <summary>
+        /// Calcula las estadísticas y registra el resultado. Compara los desbloqueos anteriores con los actuales para encontrar premios nuevos.
+        /// </summary>
         void ShowResult()
         {
             inputOpen = false;
@@ -605,14 +625,10 @@ namespace FluxLab
 
             if (resultadoCompartido != null)
             {
-                if (correct > 0)
-                {
-                    LogrosJuego.GanarVistazoDoble();
-                    aviso = "Dos miradas a la receta por partida.";
-                }
-                if (barraPoderes != null)
-                    barraPoderes.SetActive(false);
+                poderes?.Ocultar();
                 string nuevos = LogrosJuego.NombresNuevos(logrosAntes, LogrosJuego.Mascara());
+                if (correct > 0 && nuevos.Length == 0)
+                    aviso = "Estos poderes ya están desbloqueados.";
                 resultadoCompartido.Mostrar(new EscenaFrascos.Resultado
                 {
                     puntos = score, aciertos = correct, rondas = rondas,
@@ -620,7 +636,7 @@ namespace FluxLab
                     pasa = correct > 0, mejorPuntaje = AjustesJuego.MejorPuntaje,
                     nuevoRecord = score > mejorAntes,
                     haySiguiente = nivel < 5 && nivel + 1 <= AjustesJuego.NivelAlcanzado,
-                    aviso = string.IsNullOrEmpty(aviso) ? nuevos : aviso
+                    aviso = aviso
                 });
                 return;
             }
@@ -668,8 +684,7 @@ namespace FluxLab
             if (vistaJardin)
                 PonerMagnusFinal(estrellas);
             string logrosNuevos = LogrosJuego.NombresNuevos(logrosAntes, LogrosJuego.Mascara());
-            if (barraPoderes != null)
-                barraPoderes.SetActive(false);
+            poderes?.Ocultar();
             if (!string.IsNullOrEmpty(logrosNuevos) && string.IsNullOrEmpty(resultAviso.text))
             {
                 resultAviso.text = logrosNuevos;
@@ -677,8 +692,6 @@ namespace FluxLab
             }
 
             resultRoot.SetActive(true);
-            if (!string.IsNullOrEmpty(logrosNuevos))
-                StartCoroutine(CartelPoder(logrosNuevos));
             if (vistaJardin)
                 StartCoroutine(EncenderEstrellas(estrellas));
         }
@@ -698,6 +711,9 @@ namespace FluxLab
             scoreLabel.text = "Puntos: " + score;
         }
 
+        /// <summary>
+        /// Comprueba que la mezcla tenga la longitud esperada y que cada ingrediente coincida con el de la misma posición.
+        /// </summary>
         bool Matches()
         {
             if (placed.Count != recipe.Count)
@@ -710,6 +726,7 @@ namespace FluxLab
             return true;
         }
 
+        // Baraja una copia del catálogo y toma los primeros ingredientes. Así no se repiten en la receta.
         List<IngredientKind> DrawRecipe()
         {
             var pool = new List<IngredientKind>(TrayOrder);
@@ -724,6 +741,9 @@ namespace FluxLab
             return pool.GetRange(0, largoReceta);
         }
 
+        /// <summary>
+        /// Actualiza las imágenes del pergamino. Si la receta se oculta, reemplaza los nombres por signos de interrogación.
+        /// </summary>
         void ShowRecipe(bool visible)
         {
             for (int i = 0; i < largoReceta; i++)
@@ -735,6 +755,9 @@ namespace FluxLab
             }
         }
 
+        /// <summary>
+        /// Representa en la interfaz los ingredientes ya colocados. Puede animar el último hueco cuando se añade un ingrediente.
+        /// </summary>
         void RefreshSlots(bool popLast)
         {
             for (int i = 0; i < largoReceta; i++)
@@ -750,6 +773,7 @@ namespace FluxLab
                 StartCoroutine(Pop(slotGems[placed.Count - 1].rectTransform));
         }
 
+        // Crea la interfaz durante Play y agrega los objetos del laboratorio a su Canvas.
         void BuildScene()
         {
             EnsureEventSystem();
@@ -927,6 +951,7 @@ namespace FluxLab
 
             smr.material.SetColor("_ColorPelo", tintePelo);
             smr.material.SetColor("_ColorTunica", tinteTunica);
+            CosmeticosMagnus.AplicarGuardados(smr);
         }
 
         void CambiarMagnusPorPoses(Transform parent)
@@ -1382,6 +1407,9 @@ namespace FluxLab
             Stretch(timerFill.rectTransform, Vector2.zero, Vector2.one, Vector2.zero, Vector2.zero);
         }
 
+        /// <summary>
+        /// Crea las cartas de ingredientes y conecta los clics con la función TryAdd.
+        /// </summary>
         void BuildTray(Transform parent)
         {
             if (vistaJardin && Nivel3UI.SpriteUI("bandeja") != null)
@@ -1421,6 +1449,7 @@ namespace FluxLab
                 colors.fadeDuration = 0.08f;
                 button.colors = colors;
                 IngredientKind captured = kind;
+                // Cada carta conserva su propio ingrediente para enviarlo a TryAdd al pulsarla.
                 button.onClick.AddListener(() => TryAdd(captured));
                 card.gameObject.AddComponent<HoverScale>().scale = 1.05f;
 
@@ -1666,6 +1695,9 @@ namespace FluxLab
             }
         }
 
+        /// <summary>
+        /// Configura el panel de resultados del taller. El nivel 1 reutiliza el componente ResultadoFrascos.
+        /// </summary>
         void BuildResult(Transform parent)
         {
             if (AjustesJuego.NivelSeleccionado == 1)
@@ -1677,7 +1709,7 @@ namespace FluxLab
                 resultadoCompartido = resultRoot.AddComponent<ResultadoFrascos>();
                 resultadoCompartido.NivelResultado = 1;
                 resultadoCompartido.PocionResultado = Pociones[0];
-                resultadoCompartido.PremioResultado = "Vistazo x2";
+                resultadoCompartido.PremioResultado = "Vistazo x2 y Tiempo lento";
                 resultadoCompartido.IconoPremio = Nivel3UI.SpriteUI("poder_mirada");
                 resultadoCompartido.MostrarVidas = false;
                 resultadoCompartido.Construir(escena, VolverAlMenu, BeginSession, IrAlSiguiente, VolverAlMapa);
@@ -1850,8 +1882,11 @@ namespace FluxLab
         {
             if (lamparaJardin != null)
                 lamparaJardin.Sacudir();
-            StartCoroutine(FogonazoJardin());
-            StartCoroutine(SacudirMundo(0.55f, 14f));
+            if (!AjustesJuego.ReducirImpactos)
+            {
+                StartCoroutine(FogonazoJardin());
+                StartCoroutine(SacudirMundo(0.55f, 14f));
+            }
             StartCoroutine(AvisoBoom());
 
             Transform padre = mundoJardin != null ? mundoJardin : lienzo;
@@ -2180,8 +2215,8 @@ namespace FluxLab
         {
             sfx = gameObject.AddComponent<AudioSource>();
             sfx.playOnAwake = false;
-            PlayLoop("ambiente", AjustesJuego.MusicaActiva ? 0.28f : 0f);
-            PlayLoop("burbujas", AjustesJuego.EfectosActivos ? 0.16f : 0f);
+            PlayLoop("ambiente", 0.28f * AjustesJuego.NivelMusica);
+            PlayLoop("burbujas", 0.16f * AjustesJuego.NivelEfectos);
         }
 
         Image CreateSocket(Transform parent, Vector2 position, float size)
@@ -2203,6 +2238,9 @@ namespace FluxLab
             drift.limit = 72f;
         }
 
+        /// <summary>
+        /// Comunica el estado de la partida al personaje mediante señales del Animator o poses del modelo alternativo.
+        /// </summary>
         void PonerAnimo(Animo siguiente, float duracion)
         {
             animo = siguiente;
@@ -2360,6 +2398,9 @@ namespace FluxLab
             target.anchoredPosition = origin;
         }
 
+        /// <summary>
+        /// Relaciona cada tipo de ingrediente con el nombre, la imagen y el color que usa el juego.
+        /// </summary>
         void FillCatalog()
         {
             catalog[IngredientKind.Fuego] = new Ing { Sprite = "gem_red_circle", Nombre = "Esencia", Glow = Hex("#e23b3b") };
@@ -2370,6 +2411,9 @@ namespace FluxLab
             catalog[IngredientKind.Lagrima] = new Ing { Sprite = "gem_orange_crescent", Nombre = "Lágrima", Glow = Hex("#f08a2a") };
         }
 
+        /// <summary>
+        /// Crea el lienzo que contiene la interfaz y configura su escala según la resolución.
+        /// </summary>
         Canvas CreateCanvas()
         {
             var go = new GameObject("Canvas", typeof(RectTransform), typeof(Canvas), typeof(CanvasScaler), typeof(GraphicRaycaster));
@@ -2382,6 +2426,9 @@ namespace FluxLab
             return canvas;
         }
 
+        /// <summary>
+        /// Agrega un sistema de eventos cuando la escena no tiene uno, para que la interfaz pueda responder a la entrada.
+        /// </summary>
         static void EnsureEventSystem()
         {
             if (FindAnyObjectByType<EventSystem>() != null)
@@ -2467,165 +2514,95 @@ namespace FluxLab
 
         void ConstruirPoderes(Transform parent)
         {
-            barraPoderes = new GameObject("Poderes", typeof(RectTransform));
-            barraPoderes.transform.SetParent(parent, false);
-            var raiz = barraPoderes.GetComponent<RectTransform>();
-            raiz.anchorMin = raiz.anchorMax = new Vector2(0.5f, 0.5f);
-            raiz.pivot = new Vector2(0.5f, 0.5f);
-            raiz.anchoredPosition = new Vector2(vistaJardin ? -890f : -870f, -36f);
-            raiz.sizeDelta = new Vector2(140f, 640f);
-
-            string[] artes = { "poder_mirada", "poder_lento", "poder_pista", "poder_deshacer", "poder_escudo" };
-            anclasPoder = new RectTransform[artes.Length];
-            fondoPoder = new Image[artes.Length];
-            lucesPoder = new Image[artes.Length];
-            candadoPoder = new Image[artes.Length];
-            marcaPoder = new Text[artes.Length];
-            Sprite candado = Nivel3UI.SpriteUI("poder_cerrado");
-            for (int i = 0; i < artes.Length; i++)
-            {
-                int indice = i;
-                float y = 236f - i * 118f;
-                var anclaGo = new GameObject("Poder" + i, typeof(RectTransform));
-                anclaGo.transform.SetParent(raiz, false);
-                var ancla = anclaGo.GetComponent<RectTransform>();
-                ancla.anchorMin = ancla.anchorMax = new Vector2(0.5f, 0.5f);
-                ancla.anchoredPosition = new Vector2(0f, y);
-                ancla.sizeDelta = new Vector2(112f, 112f);
-                ancla.localScale = Vector3.zero;
-                anclasPoder[i] = ancla;
-
-                var luz = Nivel3UI.Imagen(ancla, "Brillo", Nivel3UI.LuzSuave(), Vector2.zero, new Vector2(148f, 148f));
-                luz.color = new Color(1f, 0.86f, 0.45f, 0f);
-                lucesPoder[i] = luz;
-
-                Sprite arte = Nivel3UI.SpriteUI(artes[i]);
-                if (arte == null)
-                    arte = Nivel3UI.SpriteUI("boton_cuadrado");
-                var boton = Nivel3UI.Imagen(ancla, "Medalla", arte, Vector2.zero, new Vector2(112f, 112f), true);
-                boton.raycastTarget = true;
-                var click = boton.gameObject.AddComponent<Button>();
-                click.targetGraphic = boton;
-                click.navigation = new Navigation { mode = Navigation.Mode.None };
-                var colores = click.colors;
-                colores.highlightedColor = new Color(1f, 0.95f, 0.82f, 1f);
-                colores.pressedColor = new Color(0.75f, 0.62f, 0.45f, 1f);
-                colores.fadeDuration = 0.06f;
-                click.colors = colores;
-                click.onClick.AddListener(() => UsarPoder((LogrosJuego.Poder)indice));
-                boton.gameObject.AddComponent<HoverScale>().scale = 1.06f;
-                fondoPoder[i] = boton;
-
-                if (candado != null)
-                    candadoPoder[i] = Nivel3UI.Imagen(ancla, "Candado", candado, new Vector2(30f, -30f), new Vector2(42f, 42f), true);
-
-                var fondoMarca = Nivel3UI.Imagen(ancla, "Marca", Nivel3UI.LuzSuave(), new Vector2(34f, -34f), new Vector2(42f, 42f));
-                fondoMarca.color = new Color(0.16f, 0.08f, 0.04f, 0.92f);
-                marcaPoder[i] = Nivel3UI.Texto(fondoMarca.transform, "", 22, Hex("#fff6ea"), Vector2.zero, new Vector2(40f, 30f), TextAnchor.MiddleCenter, true);
-            }
-
-            avisoPoder = Nivel3UI.Texto(parent, "", 42, Hex("#fff6ea"), new Vector2(0f, 70f), new Vector2(900f, 80f), TextAnchor.MiddleCenter, true);
-            avisoPoder.gameObject.SetActive(false);
-            poderesDesde = Time.unscaledTime;
-            RefrescarPoderes();
+            poderes = new BarraPoderes(this, parent, new Vector2(vistaJardin ? -890f : -870f, -36f),
+                1f, UsarPoder, new Vector2(0f, 70f));
         }
 
+        /// <summary>
+        /// Verifica si la partida permite activar la ayuda, valida su condición de uso y descuenta una carga cuando corresponde.
+        /// </summary>
         void UsarPoder(LogrosJuego.Poder poder)
         {
             if (enPausa || preguntandoSalir || (resultRoot != null && resultRoot.activeSelf))
                 return;
 
-            if (!LogrosJuego.Desbloqueado(poder))
-            {
-                StartCoroutine(CartelPoder(LogrosJuego.Todos[(int)poder].como));
-                PlayOne("error");
+            if (!poderes.Comprobar(poder, escudoArmado))
                 return;
-            }
-
-            if (poder == LogrosJuego.Poder.Escudo && escudoArmado)
-            {
-                StartCoroutine(CartelPoder("El escudo ya cubre el próximo error"));
-                return;
-            }
-
-            if (LogrosJuego.Cargas(poder) <= 0)
-            {
-                StartCoroutine(CartelPoder("Ya la usaste en este taller"));
-                PlayOne("error");
-                return;
-            }
 
             switch (poder)
             {
                 case LogrosJuego.Poder.Mirada:
                     if (!memorizando && !inputOpen)
                     {
-                        StartCoroutine(CartelPoder("Espera a que salga la receta"));
+                        poderes?.Avisar("Espera a que salga la receta");
                         return;
                     }
                     if (miradaActiva)
                         return;
-                    if (!LogrosJuego.Gastar(poder))
+                    if (!poderes.Inventario.Gastar(poder))
                         return;
                     StartCoroutine(OtraMirada());
                     break;
                 case LogrosJuego.Poder.Lento:
-                    if (!LogrosJuego.Gastar(poder))
+                    if (!poderes.Inventario.Gastar(poder))
                         return;
                     if (memorizando)
                         tiempoExtra += segundosMemoria * 0.8f;
                     else
                         lentoSiguiente = true;
-                    StartCoroutine(CartelPoder(memorizando ? "El tiempo se estira" : "La próxima receta irá más lento"));
+                    poderes?.Avisar(memorizando ? "El tiempo se estira" : "La próxima receta irá más lento");
                     PlayOne("burbujas");
                     break;
                 case LogrosJuego.Poder.Pista:
                     if (!inputOpen || miradaActiva)
                     {
-                        StartCoroutine(CartelPoder("Úsala cuando te toque repetir"));
+                        poderes?.Avisar("Úsala cuando te toque repetir");
                         return;
                     }
-                    if (!LogrosJuego.Gastar(poder))
+                    if (!poderes.Inventario.Gastar(poder))
                         return;
                     RevelarPista();
                     break;
                 case LogrosJuego.Poder.Deshacer:
                     if (!inputOpen || miradaActiva)
                     {
-                        StartCoroutine(CartelPoder("Úsala cuando te toque repetir"));
+                        poderes?.Avisar("Úsala cuando te toque repetir");
                         return;
                     }
                     if (vertiendo)
                     {
-                        StartCoroutine(CartelPoder("Espera a que caiga el frasco"));
+                        poderes?.Avisar("Espera a que caiga el frasco");
                         return;
                     }
                     if (placed.Count == 0)
                     {
-                        StartCoroutine(CartelPoder("Todavía no echaste nada"));
+                        poderes?.Avisar("Todavía no echaste nada");
                         return;
                     }
-                    if (!LogrosJuego.Gastar(poder))
+                    if (!poderes.Inventario.Gastar(poder))
                         return;
                     placed.RemoveAt(placed.Count - 1);
                     RefreshSlots(popLast: false);
                     PlayOne("click");
-                    StartCoroutine(CartelPoder("Quitaste el último"));
+                    poderes?.Avisar("Quitaste el último");
                     break;
             }
 
             if (poder == LogrosJuego.Poder.Escudo)
             {
-                if (!LogrosJuego.Gastar(poder))
+                if (!poderes.Inventario.Gastar(poder))
                     return;
                 escudoArmado = true;
                 PlayOne("hechizo");
-                StartCoroutine(CartelPoder("Escudo listo"));
+                poderes?.Avisar("Escudo listo");
             }
 
-            RefrescarPoderes();
+            poderes?.Refrescar(escudoArmado);
         }
 
+        /// <summary>
+        /// Muestra de nuevo la receta y suspende la entrada mientras está visible. Si el turno ya estaba abierto, lo reanuda al ocultarla.
+        /// </summary>
         IEnumerator OtraMirada()
         {
             miradaActiva = true;
@@ -2635,8 +2612,8 @@ namespace FluxLab
             EnfocarReceta(true);
             buho?.MirarReceta();
             PlayOne("hechizo");
-            StartCoroutine(CartelPoder(memorizando ? "Mírala otra vez" : "Otra mirada"));
-            RefrescarPoderes();
+            poderes?.Avisar(memorizando ? "Mírala otra vez" : "Otra mirada");
+            poderes?.Refrescar(escudoArmado);
 
             float espera = memorizando ? segundosMemoria * 0.35f : 2.1f;
             if (memorizando)
@@ -2664,7 +2641,7 @@ namespace FluxLab
                 StartCoroutine(BrillarPista(recipeGems[i].rectTransform));
             buho?.MirarReceta();
             PlayOne("acierto");
-            StartCoroutine(CartelPoder("Una pista: " + catalog[recipe[i]].Nombre));
+            poderes?.Avisar("Una pista: " + catalog[recipe[i]].Nombre);
         }
 
         void RestaurarPista()
@@ -2692,81 +2669,6 @@ namespace FluxLab
                 gema.localScale = baseEscala;
         }
 
-        void RefrescarPoderes()
-        {
-            if (fondoPoder == null)
-                return;
-
-            for (int i = 0; i < fondoPoder.Length; i++)
-            {
-                var poder = (LogrosJuego.Poder)i;
-                bool abierto = LogrosJuego.Desbloqueado(poder);
-                int cargas = LogrosJuego.Cargas(poder);
-                bool armado = poder == LogrosJuego.Poder.Escudo && escudoArmado;
-                bool cargado = cargas > 0 || armado;
-                fondoPoder[i].color = !abierto
-                    ? new Color(0.38f, 0.34f, 0.3f, 1f)
-                    : cargado ? Color.white : new Color(0.55f, 0.5f, 0.46f, 1f);
-                if (lucesPoder[i] != null && !cargado)
-                    lucesPoder[i].color = new Color(1f, 0.86f, 0.45f, 0f);
-                if (candadoPoder != null && candadoPoder[i] != null)
-                    candadoPoder[i].gameObject.SetActive(!abierto);
-                if (marcaPoder != null && marcaPoder[i] != null)
-                {
-                    marcaPoder[i].transform.parent.gameObject.SetActive(abierto && cargas > 0);
-                    marcaPoder[i].text = cargas.ToString();
-                }
-            }
-        }
-
-        void AnimarPoderes()
-        {
-            if (anclasPoder == null)
-                return;
-
-            float edad = Time.unscaledTime - poderesDesde;
-            for (int i = 0; i < anclasPoder.Length; i++)
-            {
-                if (anclasPoder[i] == null)
-                    continue;
-                if (edad < 0.85f)
-                    anclasPoder[i].localScale = Vector3.one * SalidaSuave((edad - i * 0.07f) / 0.38f);
-
-                var poder = (LogrosJuego.Poder)i;
-                bool cargado = LogrosJuego.Cargas(poder) > 0 || (poder == LogrosJuego.Poder.Escudo && escudoArmado);
-                if (!cargado || lucesPoder[i] == null)
-                    continue;
-                float pulso = 0.22f + Mathf.Sin(Time.unscaledTime * 2.6f + i) * 0.12f;
-                lucesPoder[i].color = new Color(1f, 0.86f, 0.4f, pulso);
-                float lado = 150f + Mathf.Sin(Time.unscaledTime * 2.6f + i) * 12f;
-                lucesPoder[i].rectTransform.sizeDelta = new Vector2(lado, lado);
-            }
-        }
-
-        IEnumerator CartelPoder(string frase)
-        {
-            if (avisoPoder == null)
-                yield break;
-
-            int id = ++cartelId;
-            avisoPoder.text = frase;
-            avisoPoder.gameObject.SetActive(true);
-            float t = 0f;
-            while (t < 1.7f && id == cartelId)
-            {
-                t += Time.unscaledDeltaTime;
-                float entrada = SalidaSuave(t / 0.32f);
-                avisoPoder.rectTransform.localScale = Vector3.one * Mathf.Lerp(0.72f, 1f, entrada);
-                var color = avisoPoder.color;
-                color.a = t < 1.2f ? 1f : Mathf.Clamp01(1f - (t - 1.2f) / 0.5f);
-                avisoPoder.color = color;
-                yield return null;
-            }
-
-            if (id == cartelId)
-                avisoPoder.gameObject.SetActive(false);
-        }
-
         static float SalidaSuave(float t)
         {
             t = Mathf.Clamp01(t);
@@ -2782,7 +2684,7 @@ namespace FluxLab
             var clip = Resources.Load<AudioClip>("FluxLab/Audio/" + clipName);
             if (clip == null || sfx == null)
                 return;
-            sfx.PlayOneShot(clip, 0.85f);
+            sfx.PlayOneShot(clip, 0.85f * AjustesJuego.NivelEfectos);
         }
 
         Sprite Spr(string name)
