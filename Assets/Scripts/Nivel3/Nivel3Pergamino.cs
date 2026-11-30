@@ -29,19 +29,19 @@ namespace FluxLab
         // Pergamino con arte (papel rústico, grande y liso): todo el dibujo es papel, con los bordes rotos
         static readonly Medidas ConArte = new Medidas
         {
-            tamano = new Vector2(700f, 375f), posicion = new Vector2(20f, 348f), desplazamiento = 0f,
-            letraTitulo = 40, letraIndicacion = 24, letraNombre = 22, letraTemporizador = 26,
-            yTitulo = 118f, yIndicacion = 74f, yGemas = 10f, yNombre = -50f, yTemporizador = -102f, yBarra = -130f,
-            lado = 98f, gema = 76f, anchoBarra = 440f, altoBarra = 12f, separacion4 = 134f
+            tamano = new Vector2(1100f, 600f), posicion = new Vector2(20f, 348f), desplazamiento = 0f,
+            letraTitulo = 60, letraIndicacion = 36, letraNombre = 34, letraTemporizador = 39,
+            yTitulo = 185f, yIndicacion = 120f, yGemas = 18f, yNombre = -78f, yTemporizador = -160f, yBarra = -202f,
+            lado = 150f, gema = 120f, anchoBarra = 690f, altoBarra = 18f, separacion4 = 206f
         };
 
         // Pergamino de siempre
         static readonly Medidas Clasico = new Medidas
         {
-            tamano = new Vector2(700f, 286f), posicion = new Vector2(30f, 368f), desplazamiento = 0f,
-            letraTitulo = 42, letraIndicacion = 25, letraNombre = 24, letraTemporizador = 28,
-            yTitulo = 90f, yIndicacion = 48f, yGemas = -6f, yNombre = -54f, yTemporizador = -92f, yBarra = -122f,
-            lado = 98f, gema = 76f, anchoBarra = 460f, altoBarra = 14f, separacion4 = 134f
+            tamano = new Vector2(1100f, 450f), posicion = new Vector2(30f, 368f), desplazamiento = 0f,
+            letraTitulo = 65, letraIndicacion = 38, letraNombre = 37, letraTemporizador = 43,
+            yTitulo = 140f, yIndicacion = 74f, yGemas = -9f, yNombre = -84f, yTemporizador = -143f, yBarra = -189f,
+            lado = 150f, gema = 120f, anchoBarra = 714f, altoBarra = 22f, separacion4 = 206f
         };
 
         Medidas m;

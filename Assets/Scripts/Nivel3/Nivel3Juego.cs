@@ -21,13 +21,12 @@ namespace FluxLab
         const float MesaIzquierda = -690f;
         const float MesaDerecha = 730f;
 
-        // Dónde puede estar de pie Mishi
+        // Mishi solo salta a lo largo de la mesa (mismo y → arcos horizontales, nunca flota)
         static readonly MishiAnimado.Plataforma[] PlataformasMishi =
         {
-            new MishiAnimado.Plataforma(480f, 600f, 116f),     // 0: repisa pequeña de la derecha
-            new MishiAnimado.Plataforma(-230f, 620f, -255f),   // 1: la mesa
-            new MishiAnimado.Plataforma(-390f, -340f, 164f),   // 2: repisa de la izquierda
-            new MishiAnimado.Plataforma(780f, 800f, -55f)      // 3: estante de la derecha
+            new MishiAnimado.Plataforma(-580f, -260f, -255f),  // 0: izquierda de la mesa
+            new MishiAnimado.Plataforma(-200f,  150f, -255f),  // 1: centro de la mesa
+            new MishiAnimado.Plataforma( 220f,  620f, -255f),  // 2: derecha de la mesa
         };
 
         // ---------------- Ingredientes ----------------
@@ -97,8 +96,17 @@ namespace FluxLab
         bool partidaEnCurso;
         bool memorizando;
 
+        // ---------------- Estadísticas de desempeño ----------------
+        int rondasGanadas;
+        int rachaConsActual;
+        int rachaConsMax;
+        float tiempoTotalRondas;
+
         // ---------------- Vidas ----------------
         const int TotalVidas = 3;
+
+        // ---------------- Chispas de ingredientes ----------------
+        Vector2[] posicionesGema;
         const float DuracionRoturaVida = 0.6f;
         int vidasRestantes;
         Image[] imagenesVida;
@@ -124,7 +132,126 @@ namespace FluxLab
         {
             StartCoroutine(Partida());
             StartCoroutine(Travesuras());
+            StartCoroutine(ChispasFlores());
+            StartCoroutine(ChispasIngredientes());
+            StartCoroutine(EstrellasHugaces());
+            StartCoroutine(Luciernagas());
         }
+
+        // Destellos decorativos que emergen de las flores y plantas del fondo.
+        IEnumerator ChispasFlores()
+        {
+            // Zonas aproximadas de flores/plantas en el fondo_nivel3.png (lienzo 1920x1080, centro en 0,0).
+            var zonas = new Vector2[]
+            {
+                new Vector2(-820f, -310f),  // flores abajo izquierda
+                new Vector2(-750f, -260f),
+                new Vector2(-760f,  310f),  // plantas colgantes arriba izquierda
+                new Vector2(-690f,  360f),
+                new Vector2( 720f,  260f),  // plantas colgantes arriba derecha
+                new Vector2( 790f,  200f),
+            };
+            var colores = new Color[]
+            {
+                new Color(0.55f, 1f,   0.45f, 0.75f),  // verde mágico
+                new Color(0.45f, 0.8f, 1f,   0.75f),  // azul lunar
+                new Color(1f,    0.9f, 0.4f,  0.75f),  // dorado cálido
+                new Color(0.9f,  0.5f, 1f,   0.75f),  // violeta
+            };
+
+            while (true)
+            {
+                Vector2 zona = zonas[Random.Range(0, zonas.Length)];
+                Vector2 pos  = zona + new Vector2(Random.Range(-35f, 35f), Random.Range(-25f, 25f));
+                Color c      = colores[Random.Range(0, colores.Length)];
+                float lado   = Random.Range(12f, 26f);
+                Particula.Crear(mundo, FrascoBrillante.Estrella(), pos, Vector2.one * lado, c,
+                    new Vector2(Random.Range(-10f, 10f), Random.Range(18f, 42f)),
+                    0f, Random.Range(1.4f, 2.2f), Random.Range(-50f, 50f), 0.5f);
+
+                yield return new WaitForSeconds(Random.Range(0.25f, 0.6f));
+            }
+        }
+
+        // Chispas que suben desde la gema de cada carta de ingrediente.
+        IEnumerator ChispasIngredientes()
+        {
+            // Espera a que ConstruirBandeja haya registrado las posiciones.
+            yield return new WaitUntil(() => posicionesGema != null);
+            while (true)
+            {
+                int i = Random.Range(0, posicionesGema.Length);
+                Color c = catalogo[Orden[i]].color;
+                float lado = Random.Range(10f, 19f);
+                Vector2 pos = posicionesGema[i] + new Vector2(Random.Range(-22f, 22f), Random.Range(-6f, 14f));
+                Particula.Crear(raiz, FrascoBrillante.Estrella(), pos, Vector2.one * lado,
+                    new Color(Mathf.Min(1f, c.r * 1.15f), Mathf.Min(1f, c.g * 1.15f), Mathf.Min(1f, c.b * 1.15f), 0.92f),
+                    new Vector2(Random.Range(-14f, 14f), Random.Range(42f, 72f)),
+                    0f, Random.Range(1.0f, 1.8f), Random.Range(-55f, 55f), 0.2f);
+                yield return new WaitForSeconds(Random.Range(0.28f, 0.62f));
+            }
+        }
+
+        // Estrellas fugaces que cruzan el cielo de vez en cuando (zona superior del fondo)
+        IEnumerator EstrellasHugaces()
+        {
+            var spr = Nivel3UI.LuzSuave();
+            while (true)
+            {
+                yield return new WaitForSeconds(Random.Range(4f, 10f));
+
+                bool izqAder = Random.value < 0.5f;
+                float y     = Random.Range(200f, 460f);
+                float startX = izqAder ? -980f :  980f;
+                float dirX   = izqAder ?  1f   : -1f;
+                float speed  = Random.Range(1800f, 2800f);
+                float angulo = Random.Range(-20f, -5f) * dirX;
+                Vector2 vel  = new Vector2(dirX * speed, Mathf.Tan(angulo * Mathf.Deg2Rad) * speed);
+
+                // Cabeza brillante (punto más luminoso)
+                Particula.Crear(mundo, spr,
+                    new Vector2(startX, y), Vector2.one * 55f,
+                    new Color(1f, 1f, 1f, 1f),
+                    vel, 0f, Random.Range(0.35f, 0.6f), 0f, 0f);
+
+                // Estela: 7-10 fragmentos que se van apagando
+                int seg = Random.Range(7, 11);
+                for (int k = 0; k < seg; k++)
+                {
+                    float ofs   = (k + 1) * -28f * dirX;
+                    float alpha = Mathf.Lerp(0.85f, 0.08f, (float)k / (seg - 1));
+                    float lado  = Mathf.Lerp(42f, 10f, (float)k / (seg - 1));
+                    Particula.Crear(mundo, spr,
+                        new Vector2(startX + ofs, y + Random.Range(-3f, 3f)),
+                        Vector2.one * lado,
+                        new Color(0.88f, 0.94f, 1f, alpha),
+                        vel * Mathf.Lerp(0.9f, 0.5f, (float)k / (seg - 1)),
+                        0f, Random.Range(0.3f, 0.55f), 0f, 0f);
+                }
+            }
+        }
+
+        // Luciérnagas mágicas — destellos con brillo real esparcidos por toda la escena
+        IEnumerator Luciernagas()
+        {
+            var glow = Nivel3UI.LuzSuave();
+            var est  = FrascoBrillante.Estrella();
+            while (true)
+            {
+                Color c = Color.HSVToRGB(Random.Range(0f, 1f), 0.9f, 1f); c.a = 1f;
+                float lado = Random.Range(16f, 30f);
+                Vector2 pos = new Vector2(Random.Range(-850f, 850f), Random.Range(-320f, 500f));
+                Vector2 vel = new Vector2(Random.Range(-55f, 55f), Random.Range(-20f, 65f));
+                // Halo visible (luz real)
+                Particula.Crear(mundo, glow, pos, Vector2.one * (lado * 2.8f), new Color(c.r, c.g, c.b, 0.5f),
+                    vel, 0f, Random.Range(2.5f, 5.5f), Random.Range(-12f, 12f), 0.05f);
+                // Núcleo brillante
+                Particula.Crear(mundo, est, pos, Vector2.one * lado, c,
+                    vel, 0f, Random.Range(2.5f, 5.5f), Random.Range(-15f, 15f), 0.08f);
+                yield return new WaitForSeconds(Random.Range(0.08f, 0.22f));
+            }
+        }
+
 
         // ---- Los turnos de Mishi, el grillo y la mariposa ----
         // Casi todo el tiempo están descansando (en silencio). Cada tanto, uno de los tres hace su gracia
@@ -174,12 +301,12 @@ namespace FluxLab
 
         void LlenarCatalogo()
         {
-            catalogo[IngredientKind.Fuego] = new Ing { sprite = "gem_red_circle", nombre = "Esencia", color = Nivel3UI.Hex("#e23b3b") };
-            catalogo[IngredientKind.Gota] = new Ing { sprite = "gem_blue_triangle", nombre = "Gota", color = Nivel3UI.Hex("#3a78d8") };
-            catalogo[IngredientKind.Polvo] = new Ing { sprite = "gem_yellow_star", nombre = "Polvo", color = Nivel3UI.Hex("#f0c43a") };
-            catalogo[IngredientKind.Hierba] = new Ing { sprite = "gem_green_square", nombre = "Hierba", color = Nivel3UI.Hex("#3ea86a") };
-            catalogo[IngredientKind.Cristal] = new Ing { sprite = "gem_purple_pentagon", nombre = "Cristal", color = Nivel3UI.Hex("#8a4ec4") };
-            catalogo[IngredientKind.Lagrima] = new Ing { sprite = "gem_orange_crescent", nombre = "Lágrima", color = Nivel3UI.Hex("#f08a2a") };
+            catalogo[IngredientKind.Fuego]   = new Ing { sprite = "Nivel3/ingredientes/fuego",    nombre = "Esencia", color = Nivel3UI.Hex("#e23b3b") };
+            catalogo[IngredientKind.Gota]    = new Ing { sprite = "Nivel3/ingredientes/agua",     nombre = "Gota",    color = Nivel3UI.Hex("#3a78d8") };
+            catalogo[IngredientKind.Polvo]   = new Ing { sprite = "Nivel3/ingredientes/estrella", nombre = "Polvo",   color = Nivel3UI.Hex("#f0c43a") };
+            catalogo[IngredientKind.Hierba]  = new Ing { sprite = "Nivel3/ingredientes/cuadrado", nombre = "Hierba",  color = Nivel3UI.Hex("#3ea86a") };
+            catalogo[IngredientKind.Cristal] = new Ing { sprite = "Nivel3/ingredientes/pentagono",nombre = "Cristal", color = Nivel3UI.Hex("#8a4ec4") };
+            catalogo[IngredientKind.Lagrima] = new Ing { sprite = "Nivel3/ingredientes/luna",     nombre = "Lágrima", color = Nivel3UI.Hex("#f08a2a") };
         }
 
         void Construir()
@@ -202,10 +329,9 @@ namespace FluxLab
             mundo = Nivel3UI.Vacio(raiz, "Mundo", Vector2.zero, Vector2.zero);
             Nivel3UI.Estirar(mundo);
 
-            Nivel3Luna.Crear(mundo, new Vector2(200f, 440f), 150f);
             ConstruirLamparas();
             magnus = Nivel3Magnus.Crear(mundo, -520f, SueloMesa);
-            caldero = Nivel3Caldero.Crear(mundo, 0f, SueloMesa, 330f);
+            caldero = Nivel3Caldero.Crear(mundo, 0f, SueloMesa, 430f);
             ConstruirHuecosDelCaldero();
 
             pergamino = Nivel3Pergamino.Crear(raiz);
@@ -218,12 +344,16 @@ namespace FluxLab
             // La mariposa vuela por el escenario (por encima del pergamino, para poder posarse en él) y se posa en estos sitios
             mariposa = MariposaAnimada.Crear(capa, new[]
             {
-                new Vector2(caldero.Boca.x + 110f, caldero.Boca.y + 22f),   // borde del caldero
-                new Vector2(590f, 116f),                                    // repisa pequeña de la derecha
-                new Vector2(-300f, 164f),                                   // repisa de la izquierda
-                new Vector2(220f, SueloMesa)                                // la mesa
+                new Vector2(caldero.Boca.x + 110f, caldero.Boca.y + 22f),  // borde del caldero
+                new Vector2( 590f,  116f),   // repisa derecha
+                new Vector2(-380f,  164f),   // repisa izquierda
+                new Vector2( 220f, SueloMesa), // mesa centro
+                new Vector2(-450f, SueloMesa), // mesa izquierda
+                new Vector2( 600f,  280f),   // zona alta derecha
+                new Vector2(-500f,  320f),   // zona alta izquierda
             });
 
+            ConstruirFlores();
             ConstruirBandeja();
             ConstruirMarcadores();
             ConstruirVidas();
@@ -291,76 +421,59 @@ namespace FluxLab
 
         void PonerFrascosYMishi()
         {
-            var rojo = new Color(0.95f, 0.3f, 0.15f, 0.85f);
-            var verde = new Color(0.4f, 0.9f, 0.25f, 0.85f);
-            var azul = new Color(0.2f, 0.45f, 1f, 0.85f);
-            var amarillo = new Color(1f, 0.8f, 0.2f, 0.85f);
-            var morado = new Color(0.65f, 0.3f, 1f, 0.85f);
-            var oscuro = new Color(0.8f, 0.25f, 0.9f, 0.85f);
-
-            var frascos = FrascosMesa.Crear(capa, new[]
-            {
-                // en la mesa
-                new FrascosMesa.Def(2, azul, -330f, SueloMesa, 140f, 0.037f),
-                new FrascosMesa.Def(0, rojo, 300f, SueloMesa, 120f, 0.015f),
-                new FrascosMesa.Def(1, verde, 420f, SueloMesa, 140f, 0.022f),
-                new FrascosMesa.Def(3, amarillo, 545f, SueloMesa, 120f, 0.033f),
-                // repisa pequeña de la derecha
-                new FrascosMesa.Def(4, morado, 410f, 116f, 110f, 0.057f),
-                // estante de la derecha
-                new FrascosMesa.Def(7, oscuro, 905f, -55f, 105f, 0.010f)
-            }, SueloMesa, AlturaRotura, MesaIzquierda, MesaDerecha);
-
             mishi = MishiAnimado.Crear(capa, PlataformasMishi);
-            mishi.AlAterrizar = frascos.Aterrizo;   // si Mishi cae cerca de un frasco, se cae y ella maúlla
 
-            // El grillo también se posa en el borde del caldero (su altura sale del dibujo del caldero)
+            // El grillo vive encima del caldero y en la repisa de las pociones — nunca en el suelo
+            float bocaY = caldero.Boca.y;
             var plataformasGrillo = new[]
             {
-                new MishiAnimado.Plataforma(-90f, 90f, caldero.Boca.y + 18f),   // 0: borde del caldero
-                new MishiAnimado.Plataforma(-200f, 600f, SueloMesa),            // 1: la mesa
-                new MishiAnimado.Plataforma(380f, 560f, 116f),                  // 2: repisa pequeña de la derecha
-                new MishiAnimado.Plataforma(-520f, -340f, 164f),                // 3: repisa de la izquierda
-                new MishiAnimado.Plataforma(760f, 880f, -55f)                   // 4: estante de la derecha
+                new MishiAnimado.Plataforma(-120f,  120f, bocaY + 20f),  // 0: borde del caldero
+                new MishiAnimado.Plataforma(-120f,  120f, bocaY + 75f),  // 1: justo encima del caldero
+                new MishiAnimado.Plataforma( 420f,  600f, 116f),         // 2: repisa derecha (pociones)
+                new MishiAnimado.Plataforma( 620f,  800f, 116f),         // 3: más pociones a la derecha
             };
             grillo = GrilloAnimado.Crear(capa, plataformasGrillo, mishi);
         }
 
         // ---- La bandeja de ingredientes ----
         // Con arte (bandeja.png) las 6 cartas ya vienen dibujadas dentro de la bandeja: se ponen encima botones
-        // invisibles con la gema y el nombre. Estas medidas son de esa imagen (1760 x 291 píxeles).
-        const float BandejaAncho = 1509f;
-        const float BandejaAlto = 174f;
-        const float CartaAncho = 206f;
-        const float CartaAlto = 149f;
-        const float CartaCentroY = 80.5f;      // desde el borde de arriba de la imagen
-        static readonly float[] CartaCentroX = { 137f, 382f, 628f, 876f, 1123f, 1373f };
+        // invisibles con la gema y el nombre. Estas medidas son de esa imagen (2172 x 724 píxeles).
+        const float BandejaAncho = 2172f;
+        const float BandejaAlto = 724f;
+        const float CartaAncho = 300f;
+        const float CartaAlto = 430f;
+        const float CartaCentroY = 355f;       // desde el borde de arriba de la imagen
+        static readonly float[] CartaCentroX = { 197f, 552f, 907f, 1262f, 1617f, 1972f };
 
         // Sin arte: cartas lisas, cada una del color pastel de su ingrediente
         static readonly string[] PastelCarta = { "#f4a79c", "#9cc3f2", "#f6dc8c", "#a4e0a8", "#c8a6ee", "#f6c08a" };
 
+        void ConstruirFlores() { }
+
         void ConstruirBandeja()
         {
             Sprite arteBandeja = Nivel3UI.SpriteUI("bandeja");
-            float yBandeja = arteBandeja != null ? -440f : -470f;
+            float yBandeja = arteBandeja != null ? -380f : -470f;
 
             if (arteBandeja != null)
-                ConstruirBandejaConCartas(arteBandeja, new Vector2(-90f, yBandeja));
+                ConstruirBandejaConCartas(arteBandeja, new Vector2(50f, yBandeja));
             else
                 ConstruirBandejaLisa();
 
             // Vaciar: botón ancho con una poción a la izquierda
             var vaciar = Nivel3UI.BotonConArte(raiz, "boton_ancho", "Vaciar", new Vector2(arteBandeja != null ? 790f : 745f, yBandeja),
                 new Vector2(arteBandeja != null ? 252f : 270f, arteBandeja != null ? 95f : 105f), Vaciar, 34);
-            vaciar.transform.GetChild(0).GetComponent<RectTransform>().anchoredPosition = new Vector2(26f, 0f);   // el texto, a la derecha del icono
+            vaciar.transform.GetChild(0).GetComponent<RectTransform>().anchoredPosition = new Vector2(26f, 0f);
             Nivel3UI.Icono(vaciar.transform, "pocion.png", new Vector2(-66f, 0f), 48f);
         }
 
         void ConstruirBandejaConCartas(Sprite arte, Vector2 centro)
         {
-            const float ancho = 1352f;
-            float k = ancho / BandejaAncho;   // 0,9: la bandeja se muestra casi a su tamaño
+            const float ancho = 1300f;
+            float k = ancho / BandejaAncho;
             Nivel3UI.Imagen(raiz, "Bandeja", arte, centro, new Vector2(ancho, BandejaAlto * k));
+
+            posicionesGema = new Vector2[Orden.Length];
 
             for (int i = 0; i < Orden.Length; i++)
             {
@@ -371,6 +484,7 @@ namespace FluxLab
                 float cx = (CartaCentroX[i] - BandejaAncho * 0.5f) * k;
                 float cy = (BandejaAlto * 0.5f - CartaCentroY) * k;
                 Vector2 posicion = centro + new Vector2(cx, cy);
+                posicionesGema[i] = posicion + new Vector2(0f, 16f); // posición de la gema en raiz
 
                 // Un botón casi invisible del tamaño de la carta
                 var carta = Nivel3UI.Imagen(raiz, "Carta_" + tipo, Nivel3UI.Solido(), posicion, new Vector2(CartaAncho * k, CartaAlto * k));
@@ -386,11 +500,15 @@ namespace FluxLab
 
                 // La gema en la parte de arriba, el nombre sobre el listón y el número en la esquina
                 // La carta es lisa y de un solo color: la gema arriba y el nombre debajo, con letra clara y sombra suave
-                Nivel3UI.Imagen(carta.transform, "Gema", Nivel3UI.Spr(info.sprite), new Vector2(0f, 16f), Vector2.one * 64f, true);
+                Nivel3UI.Imagen(carta.transform, "Gema", Nivel3UI.Spr(info.sprite), new Vector2(0f, 18f), Vector2.one * 150f, true);
                 var nombre = Nivel3UI.Texto(carta.transform, info.nombre, 25, Nivel3UI.Hex("#fff3da"), new Vector2(0f, -36f), new Vector2(170f, 34f));
                 Nivel3UI.Contorno(nombre, new Color(0.1f, 0.05f, 0.03f, 0.75f), 1.6f);
                 var numero = Nivel3UI.Texto(carta.transform, (i + 1).ToString(), 22, Nivel3UI.Hex("#fff3da"), new Vector2(-70f, 44f), new Vector2(34f, 28f));
                 Nivel3UI.Contorno(numero, new Color(0.1f, 0.05f, 0.03f, 0.75f), 1.4f);
+
+                // Halo colorido pulsante + chispas mágicas en el color de cada ingrediente
+                BrilloCarta.Crear(carta.transform, CartaAncho * k, CartaAlto * k, info.color);
+                FrascoBrillante.Crear(carta.transform, 62f, 92f, info.color);
             }
         }
 
@@ -406,10 +524,13 @@ namespace FluxLab
             float total = Orden.Length * anchoCarta + (Orden.Length - 1) * hueco;
             float x = -total * 0.5f + anchoCarta * 0.5f - 70f;
 
+            posicionesGema = new Vector2[Orden.Length];
+
             for (int i = 0; i < Orden.Length; i++)
             {
                 IngredientKind tipo = Orden[i];
                 Ing info = catalogo[tipo];
+                posicionesGema[i] = new Vector2(x, -468f + 24f);
 
                 var carta = Nivel3UI.Imagen(raiz, "Carta_" + tipo, Nivel3UI.Spr("panel_beige"), new Vector2(x, -468f), new Vector2(anchoCarta, altoCarta));
                 carta.type = Image.Type.Sliced;
@@ -426,12 +547,14 @@ namespace FluxLab
                 boton.onClick.AddListener(() => Elegir(elegido));
                 carta.gameObject.AddComponent<HoverScale>().scale = 1.05f;
 
-                Nivel3UI.Imagen(carta.transform, "Gema", Nivel3UI.Spr(info.sprite), new Vector2(0f, 24f), Vector2.one * 64f, true);
+                Nivel3UI.Imagen(carta.transform, "Gema", Nivel3UI.Spr(info.sprite), new Vector2(0f, 24f), Vector2.one * 112f, true);
                 var banda = Nivel3UI.Imagen(carta.transform, "Banda", Nivel3UI.Solido(), new Vector2(0f, -48f), new Vector2(anchoCarta - 18f, 40f));
                 banda.color = info.color;
                 Nivel3UI.Texto(carta.transform, info.nombre, 26, Color.white, new Vector2(0f, -48f), new Vector2(anchoCarta - 16f, 38f), TextAnchor.MiddleCenter, true);
                 Nivel3UI.Texto(carta.transform, (i + 1).ToString(), 26, Nivel3UI.Hex("#6a4b32"), new Vector2(-62f, 48f), new Vector2(40f, 32f));
 
+                BrilloCarta.Crear(carta.transform, anchoCarta, altoCarta, info.color);
+                FrascoBrillante.Crear(carta.transform, 62f, 92f, info.color);
                 x += anchoCarta + hueco;
             }
         }
@@ -550,13 +673,52 @@ namespace FluxLab
             panelBienvenida.transform.SetParent(raiz, false);
             Nivel3UI.Estirar(panelBienvenida.GetComponent<RectTransform>());
 
+            // Overlay oscuro con tono mágico
             var oscuro = Nivel3UI.Imagen(panelBienvenida.transform, "Oscuro", Nivel3UI.Solido(), Vector2.zero, Vector2.zero);
             Nivel3UI.Estirar(oscuro.rectTransform);
-            oscuro.color = new Color(0.05f, 0.03f, 0.16f, 0.82f);
+            oscuro.color = new Color(0.03f, 0.01f, 0.14f, 0.88f);
             oscuro.raycastTarget = true;
 
+            // Aura dorada grande detrás del panel
+            var haloExt = Nivel3UI.Imagen(panelBienvenida.transform, "HaloExt", Nivel3UI.LuzSuave(),
+                new Vector2(0f, -10f), new Vector2(1800f, 1400f));
+            haloExt.color = new Color(0.9f, 0.6f, 0.1f, 0.18f);
+
+            // Halo interior más intenso
+            var haloInt = Nivel3UI.Imagen(panelBienvenida.transform, "HaloInt", Nivel3UI.LuzSuave(),
+                new Vector2(0f, -10f), new Vector2(1380f, 1050f));
+            haloInt.color = new Color(1f, 0.82f, 0.25f, 0.32f);
+
+            // Panel / pergamino
             var tinta = Nivel3UI.Hex("#5a3b24");
             var panel = Nivel3UI.Panel(panelBienvenida.transform, "Tarjeta", new Vector2(0f, -10f), new Vector2(1240f, 880f));
+
+            // Estrellas decorativas en las cuatro esquinas del panel
+            var estrellaSpr = FrascoBrillante.Estrella();
+            var posEsq = new Vector2[] {
+                new Vector2(-590f,  420f), new Vector2(590f,  420f),
+                new Vector2(-590f, -450f), new Vector2(590f, -450f)
+            };
+            var colEsq = new Color[] {
+                Nivel3UI.Hex("#ffd86b"), Nivel3UI.Hex("#a0d8ff"),
+                Nivel3UI.Hex("#d4a0ff"), Nivel3UI.Hex("#ffd86b")
+            };
+            var esqImgs = new Image[4];
+            for (int i = 0; i < 4; i++)
+            {
+                var gEsq = Nivel3UI.Imagen(panelBienvenida.transform, "GlowEsq" + i, Nivel3UI.LuzSuave(),
+                    posEsq[i], new Vector2(260f, 260f));
+                gEsq.color = new Color(colEsq[i].r, colEsq[i].g, colEsq[i].b, 0.45f);
+                esqImgs[i] = Nivel3UI.Imagen(panelBienvenida.transform, "EstEsq" + i, estrellaSpr,
+                    posEsq[i], new Vector2(100f, 100f));
+                esqImgs[i].color = colEsq[i];
+            }
+
+            // Resplandor cálido detrás del título "Jardín de Luna"
+            var haloTitulo = Nivel3UI.Imagen(panel.transform, "HaloTitulo", Nivel3UI.LuzSuave(),
+                new Vector2(0f, 230f), new Vector2(980f, 200f));
+            haloTitulo.color = new Color(1f, 0.78f, 0.08f, 0.28f);
+            haloTitulo.transform.SetAsFirstSibling();
 
             Nivel3UI.Texto(panel.transform, Nivel3Textos.BienvenidaTitulo, 58, tinta, new Vector2(0f, 340f), new Vector2(1100f, 80f));
             var nivel = Nivel3UI.Texto(panel.transform, Nivel3Textos.BienvenidaNivel, 110, Nivel3UI.Hex("#d98c1f"), new Vector2(0f, 230f), new Vector2(1100f, 130f), TextAnchor.MiddleCenter, true);
@@ -572,7 +734,48 @@ namespace FluxLab
 
             Nivel3UI.Boton(panel.transform, Nivel3Textos.BotonComenzar, new Vector2(0f, -330f), new Vector2(620f, 124f), Comenzar, 48);
 
+            // Mariposa mágica que se pasea por la pantalla de bienvenida con halo más brillante
+            var mariposaB = MariposaAnimada.Crear(panelBienvenida.transform, new Vector2[]
+            {
+                new Vector2(-500f,  380f),   // esquina superior izquierda del panel
+                new Vector2( 500f,  380f),   // esquina superior derecha
+                new Vector2(-200f,  420f),   // arriba centro-izquierda
+                new Vector2( 200f,  380f),   // arriba centro-derecha
+            });
+            mariposaB.escala         = 0.65f;
+            mariposaB.velocidad      = 170f;
+            mariposaB.colorHalo      = new Color(0.75f, 0.5f, 1f, 0.55f);
+            mariposaB.tamanoHalo     = 240f;
+            mariposaB.frecuenciaChispa = 0.06f;
+
             StartCoroutine(AnimarBienvenida(panel.rectTransform, nivel.rectTransform));
+            StartCoroutine(AnimarDecosBienvenida(haloExt, haloInt, haloTitulo, esqImgs));
+        }
+
+        IEnumerator AnimarDecosBienvenida(Image haloExt, Image haloInt, Image haloTitulo, Image[] esqs)
+        {
+            while (!empezar)
+            {
+                float t = Time.time;
+                float latido  = 0.5f + 0.5f * Mathf.Sin(t * 1.5f);
+                float latido2 = 0.5f + 0.5f * Mathf.Sin(t * 2.1f + 1f);
+
+                if (haloExt  != null) { haloExt.color  = new Color(0.9f, 0.6f, 0.1f, 0.12f + 0.1f * latido); haloExt.rectTransform.localScale  = Vector3.one * (1f + 0.04f * latido); }
+                if (haloInt  != null) { haloInt.color  = new Color(1f, 0.82f, 0.25f, 0.22f + 0.14f * latido2); haloInt.rectTransform.localScale = Vector3.one * (1f + 0.05f * latido2); }
+                if (haloTitulo != null) haloTitulo.color = new Color(1f, 0.78f, 0.08f, 0.18f + 0.18f * latido);
+
+                for (int i = 0; i < esqs.Length; i++)
+                {
+                    if (esqs[i] == null) continue;
+                    float fase  = i * 1.57f;
+                    float pulso = 0.5f + 0.5f * Mathf.Sin(t * 2.4f + fase);
+                    float dir   = i % 2 == 0 ? 1f : -1f;
+                    esqs[i].rectTransform.localRotation = Quaternion.Euler(0f, 0f, t * 28f * dir);
+                    esqs[i].rectTransform.localScale    = Vector3.one * (0.88f + 0.26f * pulso);
+                    esqs[i].color = new Color(esqs[i].color.r, esqs[i].color.g, esqs[i].color.b, 0.7f + 0.3f * pulso);
+                }
+                yield return null;
+            }
         }
 
         void ConstruirAudio()
@@ -723,6 +926,7 @@ namespace FluxLab
             SortearReceta();
             CambiarColorLamparas(ModoDe(ronda) - 1);
             int fallosRonda = 0;
+            float inicioRonda = Time.time;
 
             while (true)
             {
@@ -741,12 +945,17 @@ namespace FluxLab
                 if (resultado == Resultado.Acierto)
                 {
                     puntos += Mathf.Max(25, 100 - 25 * fallosRonda);
+                    rondasGanadas++;
+                    rachaConsActual++;
+                    rachaConsMax = Mathf.Max(rachaConsMax, rachaConsActual);
+                    tiempoTotalRondas += Time.time - inicioRonda;
                     ActualizarMarcadores();
                     caldero.Triunfo();
                     ReaccionarLamparas(new Color(1f, 0.85f, 0.3f), 1f);
                     mariposa.Atraer(caldero.Boca + new Vector2(0f, 90f), true);   // de premio
                     magnus.Poner(Nivel3Magnus.Animo.Festeja, 0.72f);
                     mishi.Celebrar();
+                    StartCoroutine(FuegosArtificiales());
                     Sonar("acierto");
                     Sonar("hechizo", 0.5f);
                     Mensaje(Nivel3Textos.Elegir(Nivel3Textos.RondaCompleta), Nivel3UI.Hex("#9dff8a"), 2.2f);
@@ -766,6 +975,7 @@ namespace FluxLab
                 StartCoroutine(Sacudir(0.55f, 14f));
                 magnus.Poner(Nivel3Magnus.Animo.SeEquivoca, 0.55f);
                 mishi.Maullar();
+                rachaConsActual = 0;
                 Sonar("error");
                 if (vidasRestantes > 0)
                     Mensaje("¡Crack! Quedan " + vidasRestantes + " frasco" + (vidasRestantes == 1 ? "." : "s."), Nivel3UI.Hex("#ff8a66"), 2.4f);
@@ -987,6 +1197,20 @@ namespace FluxLab
 
         IEnumerator AnimarBienvenida(RectTransform tarjeta, RectTransform nombreNivel)
         {
+            // Ráfaga inicial de partículas al aparecer
+            var estrellaSpr = FrascoBrillante.Estrella();
+            for (int i = 0; i < 22; i++)
+            {
+                float angulo = Random.Range(0f, Mathf.PI * 2f);
+                float radio  = Random.Range(300f, 700f);
+                Vector2 origen = new Vector2(Mathf.Cos(angulo) * radio, Mathf.Sin(angulo) * radio - 10f);
+                Vector2 vel    = new Vector2(-origen.x, -origen.y).normalized * Random.Range(60f, 160f);
+                Color c = Color.Lerp(new Color(1f, 0.88f, 0.3f), new Color(0.55f, 0.82f, 1f), Random.value);
+                var p = Particula.Crear(panelBienvenida.transform, estrellaSpr, origen,
+                    Vector2.one * Random.Range(20f, 48f), c, vel, 0f, Random.Range(1.2f, 2.2f), Random.Range(-120f, 120f), 0.15f);
+                p.transform.SetSiblingIndex(1);
+            }
+
             // La tarjeta aparece con un rebote suave
             float t = 0f;
             while (t < 1f)
@@ -997,23 +1221,80 @@ namespace FluxLab
                 tarjeta.localScale = Vector3.one * (Mathf.SmoothStep(0.6f, 1f, k) * rebote);
                 yield return null;
             }
-
             tarjeta.localScale = Vector3.one;
 
-            // Y mientras espera: el nombre del nivel respira y suben estrellitas mágicas
-            float proxima = 0f;
+            // Mientras espera: el nombre respira y llueven estrellas + burbujas mágicas
+            var burbujaSpr = FrascoQuebradizo.Disco();
+            var coloresPart = new Color[]
+            {
+                new Color(1f,   0.9f,  0.4f,  1f),
+                new Color(0.6f, 0.85f, 1f,    1f),
+                new Color(0.9f, 0.5f,  1f,    1f),
+                new Color(0.4f, 1f,    0.75f, 1f),
+                new Color(1f,   0.6f,  0.85f, 1f),
+            };
+            var coloresBurbuja = new Color[]
+            {
+                new Color(0.5f, 0.8f, 1f,  0.55f),
+                new Color(0.8f, 0.5f, 1f,  0.5f),
+                new Color(0.4f, 1f,   0.8f,0.5f),
+                new Color(1f,   0.85f,0.3f,0.5f),
+            };
+            float proxima       = 0f;
+            float proximaBurbuja = 0f;
             while (!empezar)
             {
-                nombreNivel.localScale = Vector3.one * (1f + 0.04f * Mathf.Sin(Time.time * 2.4f));
-                proxima -= Time.deltaTime;
+                nombreNivel.localScale = Vector3.one * (1f + 0.045f * Mathf.Sin(Time.time * 2.4f));
+                proxima        -= Time.deltaTime;
+                proximaBurbuja -= Time.deltaTime;
+
+                // ---- Estrellas ----
                 if (proxima <= 0f)
                 {
-                    proxima = 0.09f;
-                    var estrella = Particula.Crear(panelBienvenida.transform, FrascoBrillante.Estrella(),
-                        new Vector2(Random.Range(-900f, 900f), Random.Range(-560f, -380f)), Vector2.one * Random.Range(26f, 56f),
-                        Color.Lerp(new Color(1f, 0.9f, 0.5f), new Color(0.7f, 0.9f, 1f), Random.value),
-                        new Vector2(Random.Range(-30f, 30f), Random.Range(110f, 220f)), 0f, Random.Range(2.5f, 4f), Random.Range(-60f, 60f), 0.2f);
-                    estrella.transform.SetSiblingIndex(1); // detrás de la tarjeta, delante del fondo oscuro
+                    proxima = Random.Range(0.055f, 0.095f);
+                    Color c = coloresPart[Random.Range(0, coloresPart.Length)];
+                    var est = Particula.Crear(panelBienvenida.transform, estrellaSpr,
+                        new Vector2(Random.Range(-920f, 920f), Random.Range(-570f, -350f)),
+                        Vector2.one * Random.Range(22f, 60f), c,
+                        new Vector2(Random.Range(-40f, 40f), Random.Range(100f, 240f)),
+                        0f, Random.Range(2.2f, 4.5f), Random.Range(-70f, 70f), 0.18f);
+                    est.transform.SetSiblingIndex(1);
+
+                    if (Random.value < 0.28f)
+                    {
+                        Color c2 = coloresPart[Random.Range(0, coloresPart.Length)];
+                        var est2 = Particula.Crear(panelBienvenida.transform, estrellaSpr,
+                            new Vector2(Random.Range(-920f, 920f), Random.Range(380f, 560f)),
+                            Vector2.one * Random.Range(16f, 36f), c2,
+                            new Vector2(Random.Range(-25f, 25f), Random.Range(-80f, -160f)),
+                            0f, Random.Range(1.8f, 3f), Random.Range(-50f, 50f), 0.2f);
+                        est2.transform.SetSiblingIndex(1);
+                    }
+
+                    if (Random.value < 0.18f)
+                    {
+                        float lx = Random.value < 0.5f ? Random.Range(-920f, -630f) : Random.Range(630f, 920f);
+                        var flash = Particula.Crear(panelBienvenida.transform, estrellaSpr,
+                            new Vector2(lx, Random.Range(-300f, 300f)),
+                            Vector2.one * Random.Range(30f, 68f), new Color(1f, 1f, 0.85f, 0.9f),
+                            new Vector2(Random.Range(-15f, 15f), Random.Range(20f, 60f)),
+                            0f, Random.Range(0.9f, 1.6f), 0f, 0.4f);
+                        flash.transform.SetSiblingIndex(1);
+                    }
+                }
+
+                // ---- Burbujas flotantes ----
+                if (proximaBurbuja <= 0f)
+                {
+                    proximaBurbuja = Random.Range(0.10f, 0.18f);
+                    Color cb = coloresBurbuja[Random.Range(0, coloresBurbuja.Length)];
+                    float lado = Random.Range(18f, 48f);
+                    var bur = Particula.Crear(panelBienvenida.transform, burbujaSpr,
+                        new Vector2(Random.Range(-920f, 920f), Random.Range(-560f, -300f)),
+                        Vector2.one * lado, cb,
+                        new Vector2(Random.Range(-22f, 22f), Random.Range(70f, 160f)),
+                        -8f, Random.Range(2.5f, 4.5f), Random.Range(-18f, 18f), 0.3f);
+                    bur.transform.SetSiblingIndex(1);
                 }
 
                 yield return null;
@@ -1054,102 +1335,425 @@ namespace FluxLab
 
         IEnumerator Resultados(int estrellas, bool desbloqueo, bool sinVidas = false)
         {
+            // ── Fondo ──────────────────────────────────────────────────────────
             var panelRaiz = new GameObject("Resultados", typeof(RectTransform));
             panelRaiz.transform.SetParent(raiz, false);
             Nivel3UI.Estirar(panelRaiz.GetComponent<RectTransform>());
 
             var oscuro = Nivel3UI.Imagen(panelRaiz.transform, "Oscuro", Nivel3UI.Solido(), Vector2.zero, Vector2.zero);
             Nivel3UI.Estirar(oscuro.rectTransform);
-            oscuro.color = new Color(0.05f, 0.03f, 0.16f, 0.82f);
+            oscuro.color = new Color(0.03f, 0.01f, 0.14f, 0.90f);
             oscuro.raycastTarget = true;
+            bool rapido = false;
+            var clic = oscuro.gameObject.AddComponent<Button>();
+            clic.transition = Selectable.Transition.None;
+            clic.onClick.AddListener(() => rapido = true);
 
-            var tinta = Nivel3UI.Hex("#5a3b24");
-            var panel = Nivel3UI.Panel(panelRaiz.transform, "Tarjeta", Vector2.zero, new Vector2(1240f, 920f));
+            // ── Título (placa arriba al centro) ────────────────────────────────
+            var placaTitulo = Nivel3UI.Placa(panelRaiz.transform, "placa_titulo",
+                new Vector2(0f, 440f), new Vector2(900f, 170f));
+            bool madera = Nivel3UI.SpriteUI("placa_titulo") != null;
+            Color crema = madera ? Nivel3UI.Hex("#f3e4c4") : Nivel3UI.Hex("#ffd86b");
+            var texTitulo = Nivel3UI.Texto(placaTitulo.transform,
+                sinVidas ? "¡Ay, nooo!" : (desbloqueo ? "¡Receta perfecta!" : Nivel3Textos.ResultadoTitulo),
+                54, sinVidas ? Nivel3UI.Hex("#ff7a5a") : crema, new Vector2(0f, 24f), new Vector2(820f, 68f));
+            if (madera) Nivel3UI.Contorno(texTitulo, new Color(0.1f, 0.05f, 0.02f, 0.8f), 2f);
+            var texSub = Nivel3UI.Texto(placaTitulo.transform,
+                NivelesTaller.De(Nivel).nombre + "  ·  Nivel " + Nivel,
+                26, madera ? Nivel3UI.Hex("#d4b080") : Nivel3UI.Hex("#9a7a4a"),
+                new Vector2(0f, -26f), new Vector2(820f, 36f));
 
-            var titulo = Nivel3UI.Texto(panel.transform, sinVidas ? "¡Ay, nooo!" : Nivel3Textos.ResultadoTitulo, 84, sinVidas ? Nivel3UI.Hex("#e84040") : Nivel3UI.Hex("#ffd86b"), new Vector2(0f, 370f), new Vector2(1100f, 110f), TextAnchor.MiddleCenter, true);
-            titulo.color = sinVidas ? Nivel3UI.Hex("#e84040") : Nivel3UI.Hex("#ffd86b");
-
-
-
-            // Estrellas
+            // ── Estrellas (placa horizontal) ───────────────────────────────────
+            var placaEstrellas = Nivel3UI.Placa(panelRaiz.transform, "placa_titulo",
+                new Vector2(0f, 272f), new Vector2(560f, 150f));
             var imagenesEstrella = new Image[3];
+            Sprite sprEst = Nivel3UI.Spr("gem_yellow_star");
             for (int i = 0; i < 3; i++)
             {
-                imagenesEstrella[i] = Nivel3UI.Imagen(panel.transform, "Estrella" + i, Nivel3UI.Spr("gem_yellow_star"), new Vector2((i - 1) * 190f, 215f), new Vector2(160f, 160f), true);
-                imagenesEstrella[i].color = new Color(0.4f, 0.35f, 0.32f, 0.55f);
+                float ladoE = i == 1 ? 130f : 110f;
+                Vector2 posE = new Vector2((i - 1) * 170f, i == 1 ? 8f : -4f);
+                var huecoE = Nivel3UI.Imagen(placaEstrellas.transform, "Hueco" + i, sprEst, posE, Vector2.one * ladoE, true);
+                huecoE.color = new Color(0.15f, 0.1f, 0.05f, 0.55f);
+                imagenesEstrella[i] = Nivel3UI.Imagen(placaEstrellas.transform, "Estrella" + i, sprEst, posE, Vector2.one * ladoE, true);
+                imagenesEstrella[i].color = new Color(0f, 0f, 0f, 0f);
             }
 
-            Nivel3UI.Texto(panel.transform, "Puntos: " + puntos, 52, tinta, new Vector2(0f, 75f), new Vector2(900f, 70f));
-            Nivel3UI.Texto(panel.transform, "Rondas: " + (sinVidas ? (rondaActual - 1) : rondas) + " / " + rondas + "      Errores: " + fallosTotales, 38,
-                Nivel3UI.Hex("#6a4b32"), new Vector2(0f, 10f), new Vector2(1000f, 56f));
+            // ── Rango (cintilla bajo estrellas) ────────────────────────────────
+            string[] rangos = { "Aprendiz", "Alquimista Lunar", "Alquimista Lunar", "¡Maestro del Jardín!" };
+            var cintaPlaca = Nivel3UI.Placa(panelRaiz.transform, "placa_ronda", new Vector2(0f, 158f), new Vector2(480f, 70f));
+            var texRango = Nivel3UI.Texto(cintaPlaca.transform,
+                sinVidas ? "¡A intentarlo de nuevo!" : rangos[Mathf.Clamp(estrellas, 0, 3)],
+                32, Nivel3UI.Hex("#ffd86b"), Vector2.zero, new Vector2(440f, 56f));
 
-            if (sinVidas)
+            // ── Panel izquierdo: PUNTOS ────────────────────────────────────────
+            var panelPts = Nivel3UI.Panel(panelRaiz.transform, "PanelPuntos", new Vector2(-590f, 20f), new Vector2(480f, 400f));
+            panelPts.rectTransform.localScale = Vector3.zero;
+
+            var tinka = Nivel3UI.Hex("#5a3b24");
+            var encPts = Nivel3UI.Texto(panelPts.transform, "PUNTOS", 36, tinka,
+                new Vector2(-76f, 148f), new Vector2(240f, 48f), TextAnchor.MiddleLeft);
+            Nivel3UI.Imagen(panelPts.transform, "EstrellaPts", sprEst, new Vector2(108f, 148f), Vector2.one * 40f, true);
+
+            var puntosNum = Nivel3UI.Texto(panelPts.transform, "0", 110, Nivel3UI.Hex("#b85a10"),
+                new Vector2(0f, 30f), new Vector2(380f, 130f));
+            puntosNum.gameObject.AddComponent<Outline>().effectColor = new Color(0.35f, 0.18f, 0.05f, 0.85f);
+
+            int mejorAntes = AjustesJuego.MejorPuntaje;
+            bool nuevoRecord = puntos > mejorAntes;
+            var mejorTxt = Nivel3UI.Texto(panelPts.transform, "Mejor puntaje: " + (nuevoRecord ? puntos : mejorAntes),
+                26, Nivel3UI.Hex("#7a5a3a"), new Vector2(0f, -68f), new Vector2(380f, 36f));
+
+            // Sello ¡NUEVO RÉCORD!
+            var selloGo = new GameObject("Sello", typeof(RectTransform));
+            selloGo.transform.SetParent(panelPts.transform, false);
+            var selloRT = selloGo.GetComponent<RectTransform>();
+            selloRT.anchorMin = selloRT.anchorMax = new Vector2(0.5f, 0.5f);
+            selloRT.anchoredPosition = new Vector2(118f, -125f);
+            selloRT.sizeDelta = new Vector2(148f, 148f);
+            selloRT.localRotation = Quaternion.Euler(0f, 0f, -14f);
+            var selloBg = Nivel3UI.Imagen(selloGo.transform, "SelloBg", FrascoQuebradizo.Disco(),
+                Vector2.zero, new Vector2(148f, 148f), false);
+            selloBg.color = new Color(0.78f, 0.2f, 0.18f, nuevoRecord ? 0.95f : 0f);
+            if (nuevoRecord)
             {
-                Nivel3UI.Texto(panel.transform, "Se acabaron los frascos...", 44, Nivel3UI.Hex("#c44b3a"), new Vector2(0f, -90f), new Vector2(1100f, 60f));
-                Nivel3UI.Texto(panel.transform, "¡Inténtalo otra vez, puedes hacerlo!", 36, Nivel3UI.Hex("#6a4b32"), new Vector2(0f, -155f), new Vector2(1000f, 50f));
-            }
-            else if (desbloqueo)
-            {
-                Nivel3UI.Texto(panel.transform, Nivel3Textos.ResultadoDesbloqueo, 44, Nivel3UI.Hex("#2f7a4a"), new Vector2(0f, -90f), new Vector2(1100f, 60f));
-                var siguiente = Nivel3UI.Texto(panel.transform, NivelesTaller.De(Nivel + 1).nombre, 76, Nivel3UI.Hex("#d98c1f"), new Vector2(0f, -170f), new Vector2(1100f, 100f), TextAnchor.MiddleCenter, true);
-                siguiente.color = Nivel3UI.Hex("#ffd86b");
-            }
-            else
-            {
-                Nivel3UI.Texto(panel.transform, "¡Otra poción perfecta para tu colección!", 44, Nivel3UI.Hex("#2f7a4a"), new Vector2(0f, -130f), new Vector2(1100f, 70f));
+                Nivel3UI.Texto(selloGo.transform, "¡NUEVO\nRÉCORD!", 24, Color.white,
+                    Vector2.zero, new Vector2(130f, 80f));
             }
 
-            Nivel3UI.Boton(panel.transform, "Continuar", new Vector2(190f, -330f), new Vector2(500f, 124f), Salir, 52);
-            Nivel3UI.Boton(panel.transform, "Repetir", new Vector2(-340f, -330f), new Vector2(340f, 104f), Reiniciar, 42);
+            // ── Panel derecho: DESEMPEÑO ──────────────────────────────────────
+            var panelDes = Nivel3UI.Panel(panelRaiz.transform, "PanelDesempeno", new Vector2(590f, 20f), new Vector2(480f, 400f));
+            panelDes.rectTransform.localScale = Vector3.zero;
 
-            // Magnus 3D al costado del panel de resultados: baila en bucle si completó el nivel
+            Nivel3UI.Texto(panelDes.transform, "DESEMPEÑO", 36, tinka,
+                new Vector2(0f, 148f), new Vector2(360f, 48f));
+
+            // Filas de estadísticas
+            float precisionPct = rondas > 0 ? 100f * rondasGanadas / rondas : 0f;
+            float tiempoMedio  = rondasGanadas > 0 ? tiempoTotalRondas / rondasGanadas : 0f;
+            var datos = new (Sprite icono, string etiqueta, string valor)[]
+            {
+                (Nivel3UI.SpriteDeArchivo("Menu/trofeo.png") ?? FrascoBrillante.Estrella(),
+                    "Precisión",   Mathf.RoundToInt(precisionPct) + "%"),
+                (Nivel3UI.LuzSuave(),
+                    "Tiempo medio", tiempoMedio.ToString("0.0", System.Globalization.CultureInfo.InvariantCulture) + "s"),
+                (Nivel3UI.SpriteDeArchivo("Menu/corona.png") ?? FrascoQuebradizo.Disco(),
+                    "Racha máxima", rachaConsMax + "/" + rondas),
+                (Nivel3UI.SpriteDeArchivo("Menu/pocion.png") ?? FrascoQuebradizo.Disco(),
+                    "Frascos",      vidasRestantes + "/" + TotalVidas),
+            };
+            var filaRects = new RectTransform[datos.Length];
+            float[] filaY = { 68f, 2f, -64f, -130f };
+            for (int f = 0; f < datos.Length; f++)
+            {
+                var filaGo = new GameObject("Fila" + f, typeof(RectTransform));
+                filaGo.transform.SetParent(panelDes.transform, false);
+                var fr = filaGo.GetComponent<RectTransform>();
+                fr.anchorMin = fr.anchorMax = new Vector2(0.5f, 0.5f);
+                fr.anchoredPosition = new Vector2(0f, filaY[f]);
+                fr.sizeDelta = new Vector2(400f, 56f);
+                filaRects[f] = fr;
+                fr.localScale = Vector3.zero;
+
+                var fondoFila = Nivel3UI.Imagen(fr, "FondoF", Nivel3UI.Solido(), Vector2.zero, new Vector2(380f, 52f), false);
+                fondoFila.color = new Color(0.55f, 0.35f, 0.2f, 0.12f);
+                Nivel3UI.Imagen(fr, "Icono", datos[f].icono, new Vector2(-160f, 0f), new Vector2(38f, 38f), true);
+                var txEt = Nivel3UI.Texto(fr, datos[f].etiqueta, 25, tinka, new Vector2(-16f, 0f), new Vector2(220f, 40f), TextAnchor.MiddleLeft);
+                var txVal = Nivel3UI.Texto(fr, datos[f].valor, 28, Nivel3UI.Hex("#b85a10"), new Vector2(122f, 0f), new Vector2(130f, 40f), TextAnchor.MiddleRight);
+                txVal.fontStyle = FontStyle.Bold;
+            }
+
+            // ── Desbloqueo ────────────────────────────────────────────────────
+            if (desbloqueo && !sinVidas)
+            {
+                var bannerDes = Nivel3UI.Placa(panelRaiz.transform, "placa_ronda",
+                    new Vector2(0f, -155f), new Vector2(620f, 72f));
+                bannerDes.rectTransform.localScale = Vector3.zero;
+                var txDes = Nivel3UI.Texto(bannerDes.transform, "¡Desbloqueado: " + NivelesTaller.De(Nivel + 1).nombre + "!", 32,
+                    Nivel3UI.Hex("#ffd86b"), Vector2.zero, new Vector2(580f, 60f));
+            }
+
+            // ── Magnus 3D ─────────────────────────────────────────────────────
             RenderTexture rtMagnus = Resources.Load<RenderTexture>("Personaje/Magnus_RT");
             if (rtMagnus != null && magnus != null && magnus.Es3D && magnus.Animador3D != null)
             {
-                var goMagnusRes = new GameObject("MagnusResultado3D", typeof(RectTransform), typeof(CanvasRenderer), typeof(RawImage));
+                var goMagnusRes = new GameObject("MagnusRes3D", typeof(RectTransform), typeof(CanvasRenderer), typeof(RawImage));
                 goMagnusRes.transform.SetParent(panelRaiz.transform, false);
-                var imgMagnusRes = goMagnusRes.GetComponent<RawImage>();
-                imgMagnusRes.texture = rtMagnus;
-                imgMagnusRes.raycastTarget = false;
-
-                var rtRes = imgMagnusRes.rectTransform;
-                rtRes.anchorMin = rtRes.anchorMax = new Vector2(0.5f, 0.5f);
-                rtRes.pivot = new Vector2(0.5f, 0f);
-                float altoRes = 500f;
-                float propRes = (float)rtMagnus.width / Mathf.Max(1, rtMagnus.height);
-                rtRes.sizeDelta = new Vector2(altoRes * propRes, altoRes);
-                rtRes.anchoredPosition = new Vector2(-740f, -430f);
-
+                var imgMR = goMagnusRes.GetComponent<RawImage>();
+                imgMR.texture = rtMagnus;
+                imgMR.raycastTarget = false;
+                var rtR = imgMR.rectTransform;
+                rtR.anchorMin = rtR.anchorMax = new Vector2(0.5f, 0.5f);
+                rtR.pivot = new Vector2(0.5f, 0f);
+                float altoM = 600f;
+                float propM = (float)rtMagnus.width / Mathf.Max(1, rtMagnus.height);
+                rtR.sizeDelta = new Vector2(altoM * propM, altoM);
+                rtR.anchoredPosition = new Vector2(-50f, -430f);
                 magnus.Animador3D.ResetTrigger("Caldero");
                 magnus.Animador3D.ResetTrigger("Explosion");
                 magnus.Animador3D.ResetTrigger("Baile");
                 magnus.Animador3D.SetTrigger(sinVidas ? "Explosion" : "Baile");
             }
 
-            // Las estrellas se encienden una por una
+            // ── Mishi celebrando (animación 2D real) ──────────────────────────
+            StartCoroutine(MishiResultados(panelRaiz.transform, sinVidas));
+
+            // ── Mariposa volando por la pantalla de resultados ────────────────
+            StartCoroutine(MariposaResultados(panelRaiz.transform));
+
+            // ── Botones ───────────────────────────────────────────────────────
+            var botonesRT = Nivel3UI.Vacio(panelRaiz.transform, "Botones", new Vector2(0f, -460f), new Vector2(1600f, 110f));
+            botonesRT.localScale = Vector3.zero;
+            // Siguiente nivel siempre visible si ya se superó este nivel (no solo al desbloquearlo por primera vez)
+            bool hayNivelSig = !sinVidas && AjustesJuego.NivelAlcanzado > Nivel && Nivel < 5;
+            if (hayNivelSig)
+            {
+                // 4 botones: Menú | Reintentar | Siguiente | Mapa
+                Nivel3UI.Boton(botonesRT, "Menú",           new Vector2(-570f, 0f), new Vector2(240f, 100f), Salir, 34);
+                Nivel3UI.Boton(botonesRT, "Reintentar",     new Vector2(-295f, 0f), new Vector2(280f, 100f), Reiniciar, 34);
+                Nivel3UI.Boton(botonesRT, "Siguiente nivel",new Vector2( 20f,  0f), new Vector2(340f, 100f),
+                    () => { SoltarTiempo(); SceneManager.LoadScene("MapaNiveles"); }, 34);
+                Nivel3UI.Boton(botonesRT, "Mapa",           new Vector2( 390f, 0f), new Vector2(240f, 100f), Salir, 34);
+            }
+            else
+            {
+                // 3 botones: Menú | Reintentar | Mapa
+                Nivel3UI.Boton(botonesRT, "Menú",       new Vector2(-390f, 0f), new Vector2(260f, 100f), Salir, 36);
+                Nivel3UI.Boton(botonesRT, "Reintentar", new Vector2(   0f, 0f), new Vector2(300f, 100f), Reiniciar, 36);
+                Nivel3UI.Boton(botonesRT, "Mapa",       new Vector2( 390f, 0f), new Vector2(260f, 100f), Salir, 36);
+            }
+
+            // ════════════════ Secuencia de animación ════════════════════════
+            float Paso() => Time.deltaTime * (rapido ? 7f : 1f);
+
+            // 1. Paneles entran escalando
+            float t = 0f;
+            while (t < 1f) { t = Mathf.Min(1f, t + Paso() / 0.4f); panelPts.rectTransform.localScale = Vector3.one * SmoothRebote(t); yield return null; }
+            t = 0f;
+            while (t < 1f) { t = Mathf.Min(1f, t + Paso() / 0.4f); panelDes.rectTransform.localScale = Vector3.one * SmoothRebote(t); yield return null; }
+
+            // 2. Estrellas se encienden una por una
             Sonar("hechizo", 0.6f);
             for (int i = 0; i < estrellas; i++)
             {
-                yield return new WaitForSeconds(0.5f);
+                yield return new WaitForSeconds(rapido ? 0.08f : 0.5f);
                 imagenesEstrella[i].color = Color.white;
                 StartCoroutine(Aparecer(imagenesEstrella[i].rectTransform));
                 Sonar("acierto", 0.7f);
-                for (int c = 0; c < 10; c++)
+                Vector2 posEst = imagenesEstrella[i].rectTransform.anchoredPosition;
+                for (int c = 0; c < 16; c++)
                 {
-                    Particula.Crear(panel.transform, FrascoBrillante.Estrella(), imagenesEstrella[i].rectTransform.anchoredPosition,
-                        Vector2.one * Random.Range(24f, 46f), new Color(1f, 0.92f, 0.5f), new Vector2(Random.Range(-260f, 260f), Random.Range(80f, 360f)),
-                        420f, Random.Range(0.6f, 1f), Random.Range(-300f, 300f), 0.1f);
+                    float ang = c * Mathf.PI * 2f / 16f;
+                    float sp  = Random.Range(200f, 420f);
+                    Particula.Crear(panelRaiz.transform, FrascoBrillante.Estrella(),
+                        (Vector2)placaEstrellas.rectTransform.anchoredPosition + posEst,
+                        Vector2.one * Random.Range(20f, 42f), new Color(1f, 0.92f, 0.5f),
+                        new Vector2(Mathf.Cos(ang)*sp, Mathf.Sin(ang)*sp),
+                        300f, Random.Range(0.6f, 1.1f), Random.Range(-250f, 250f), 0.12f);
                 }
             }
 
-            // Lluvia de estrellitas mientras decide
+            // 3. Puntos cuentan hacia arriba
+            yield return new WaitForSeconds(rapido ? 0.05f : 0.3f);
+            float elapsed = 0f;
+            float durPts = rapido ? 0.2f : 1.4f;
+            while (elapsed < durPts)
+            {
+                elapsed += Time.deltaTime;
+                int mostrar = Mathf.RoundToInt(Mathf.Lerp(0, puntos, elapsed / durPts));
+                puntosNum.text = mostrar.ToString();
+                yield return null;
+            }
+            puntosNum.text = puntos.ToString();
+
+            // 4. Filas de desempeño aparecen una por una
+            for (int f = 0; f < filaRects.Length; f++)
+            {
+                yield return new WaitForSeconds(rapido ? 0.04f : 0.22f);
+                t = 0f;
+                var fr = filaRects[f];
+                while (t < 1f) { t = Mathf.Min(1f, t + Paso() / 0.25f); fr.localScale = Vector3.one * SmoothRebote(t); yield return null; }
+            }
+
+            // 5. Botones entran
+            yield return new WaitForSeconds(rapido ? 0.05f : 0.3f);
+            t = 0f;
+            while (t < 1f) { t = Mathf.Min(1f, t + Paso() / 0.35f); botonesRT.localScale = Vector3.one * SmoothRebote(t); yield return null; }
+
+            // 6. Lluvia festiva de estrellas de colores mientras decide
+            var sprStar = FrascoBrillante.Estrella();
+            var sprGlow = Nivel3UI.LuzSuave();
+            float nextEfecto = 0f;
             while (panelRaiz != null)
             {
-                Particula.Crear(panelRaiz.transform, FrascoBrillante.Estrella(), new Vector2(Random.Range(-950f, 950f), 600f),
-                    Vector2.one * Random.Range(22f, 44f), Color.Lerp(new Color(1f, 0.9f, 0.5f), new Color(0.7f, 0.9f, 1f), Random.value),
-                    new Vector2(Random.Range(-30f, 30f), Random.Range(-160f, -300f)), 0f, Random.Range(3f, 4.5f), Random.Range(-90f, 90f), 0.5f)
+                // Estrella mágica cayendo desde arriba (blanca/dorada, no de colores)
+                Color cEst = Color.Lerp(new Color(1f, 0.95f, 0.5f, 1f), new Color(1f, 1f, 0.95f, 1f), Random.value);
+                float ladoEst = Random.Range(18f, 42f);
+                float xEst = Random.Range(-950f, 950f);
+                // Halo suave
+                Particula.Crear(panelRaiz.transform, sprGlow,
+                    new Vector2(xEst, 580f), Vector2.one * (ladoEst * 2.2f),
+                    new Color(cEst.r, cEst.g, cEst.b, 0.4f),
+                    new Vector2(Random.Range(-25f, 25f), Random.Range(-150f, -260f)),
+                    0f, Random.Range(3f, 5f), Random.Range(-40f, 40f), 0.4f)
                     .transform.SetSiblingIndex(1);
-                yield return new WaitForSeconds(0.14f);
+                // Estrella encima
+                Particula.Crear(panelRaiz.transform, sprStar,
+                    new Vector2(xEst, 580f), Vector2.one * ladoEst, cEst,
+                    new Vector2(Random.Range(-25f, 25f), Random.Range(-150f, -270f)),
+                    0f, Random.Range(3f, 4.5f), Random.Range(-90f, 90f), 0.5f)
+                    .transform.SetSiblingIndex(1);
+
+                // Cada poco: destello aleatorio en la pantalla
+                nextEfecto -= Time.deltaTime;
+                if (nextEfecto <= 0f)
+                {
+                    nextEfecto = Random.Range(0.3f, 0.7f);
+                    Color cD = Color.Lerp(new Color(1f, 0.9f, 0.4f, 1f), new Color(0.95f, 1f, 1f, 1f), Random.value);
+                    Vector2 pD = new Vector2(Random.Range(-820f, 820f), Random.Range(-450f, 450f));
+                    Particula.Crear(panelRaiz.transform, sprGlow, pD, Vector2.one * 60f,
+                        new Color(cD.r, cD.g, cD.b, 0.55f), Vector2.zero, 0f, 0.8f, 0f, 4f)
+                        .transform.SetSiblingIndex(1);
+                    for (int sc = 0; sc < 8; sc++)
+                    {
+                        float a = sc * Mathf.PI * 2f / 8f;
+                        float sp = Random.Range(120f, 280f);
+                        Particula.Crear(panelRaiz.transform, sprStar, pD,
+                            Vector2.one * Random.Range(14f, 28f), cD,
+                            new Vector2(Mathf.Cos(a)*sp, Mathf.Sin(a)*sp),
+                            150f, Random.Range(0.5f, 1f), Random.Range(-150f, 150f), 0.15f)
+                            .transform.SetSiblingIndex(1);
+                    }
+                }
+                yield return new WaitForSeconds(0.1f);
+            }
+        }
+
+        // Mishi celebrando en la pantalla de resultados (animación 2D con sus sprites reales)
+        IEnumerator MishiResultados(Transform padre, bool triste)
+        {
+            // Fila "magia" para ganar, "dormir" cuando pierde (gestos simpáticos, no el RenderTexture)
+            string fila = triste ? "dormir" : "magia";
+            int frames = triste ? 6 : 7;
+            var sprs = new Sprite[frames];
+            for (int i = 0; i < frames; i++)
+                sprs[i] = Resources.Load<Sprite>("FluxLab/Mishi/" + fila + "_" + i);
+            if (sprs[0] == null) yield break;
+
+            var go = new GameObject("MishiRes", typeof(RectTransform), typeof(CanvasRenderer), typeof(Image));
+            go.transform.SetParent(padre, false);
+            var img = go.GetComponent<Image>();
+            img.preserveAspect = true;
+            img.raycastTarget = false;
+            var rt = go.GetComponent<RectTransform>();
+            rt.anchorMin = rt.anchorMax = new Vector2(0.5f, 0.5f);
+            rt.pivot = new Vector2(0.5f, 0f);
+            rt.sizeDelta = new Vector2(270f, 270f);
+            rt.anchoredPosition = new Vector2(760f, -430f);
+
+            // Halo cálido detrás
+            var haloGo = new GameObject("MishiHalo", typeof(RectTransform), typeof(CanvasRenderer), typeof(Image));
+            haloGo.transform.SetParent(go.transform, false);
+            var haloImg = haloGo.GetComponent<Image>();
+            haloImg.sprite = Nivel3UI.LuzSuave();
+            haloImg.raycastTarget = false;
+            var haloRT = haloGo.GetComponent<RectTransform>();
+            haloRT.anchorMin = haloRT.anchorMax = new Vector2(0.5f, 0.5f);
+            haloRT.pivot = new Vector2(0.5f, 0.5f);
+            haloRT.sizeDelta = Vector2.one * 420f;
+            haloRT.anchoredPosition = new Vector2(0f, 100f);
+            haloImg.color = new Color(1f, 0.85f, 0.4f, 0.28f);
+            haloGo.transform.SetAsFirstSibling();
+
+            float fps = triste ? 7f : 11f;
+            float chispaTimer = 0f;
+            var est = FrascoBrillante.Estrella();
+
+            while (go != null)
+            {
+                float t = Time.time;
+                img.sprite = sprs[(int)(t * fps) % frames];
+
+                // Rebote suave
+                float rebote = 1f + 0.06f * Mathf.Sin(t * 3.5f);
+                rt.localScale = new Vector3(1f, rebote, 1f);
+
+                // Chispitas de estrellas doradas alrededor de Mishi
+                chispaTimer -= Time.deltaTime;
+                if (!triste && chispaTimer <= 0f)
+                {
+                    chispaTimer = Random.Range(0.14f, 0.28f);
+                    Color c = Color.Lerp(new Color(1f, 0.95f, 0.5f), new Color(1f, 1f, 0.9f), Random.value);
+                    c.a = 1f;
+                    Particula.Crear(padre, est,
+                        rt.anchoredPosition + new Vector2(Random.Range(-80f, 80f), Random.Range(20f, 160f)),
+                        Vector2.one * Random.Range(10f, 20f), c,
+                        new Vector2(Random.Range(-25f, 25f), Random.Range(20f, 60f)),
+                        0f, Random.Range(0.7f, 1.3f), Random.Range(-120f, 120f), 0.15f)
+                        .transform.SetSiblingIndex(1);
+                }
+
+                yield return null;
+            }
+        }
+
+        // Mariposa animada que revolotea por la pantalla de resultados
+        IEnumerator MariposaResultados(Transform padre)
+        {
+            var sprs = new Sprite[11];
+            for (int i = 0; i < sprs.Length; i++)
+                sprs[i] = Nivel3UI.SpriteOpcional("FluxLab/Mariposa/mariposa_" + i);
+            if (sprs[0] == null) yield break;
+
+            int[] ciclo = { 0, 1, 2, 3, 4, 3, 2, 1 };
+
+            var go = new GameObject("MariposaRes", typeof(RectTransform), typeof(CanvasRenderer), typeof(Image));
+            go.transform.SetParent(padre, false);
+            var img = go.GetComponent<Image>();
+            img.preserveAspect = true;
+            img.raycastTarget = false;
+            var rt = go.GetComponent<RectTransform>();
+            rt.anchorMin = rt.anchorMax = new Vector2(0.5f, 0.5f);
+            rt.pivot = new Vector2(0.5f, 0.5f);
+            rt.sizeDelta = new Vector2(175f, 175f);
+
+            // Halo de la mariposa
+            var haloImg = Nivel3UI.Imagen(go.transform, "Halo", Nivel3UI.LuzSuave(), Vector2.zero, Vector2.one * 290f);
+            haloImg.color = new Color(0.65f, 0.7f, 1f, 0.22f);
+            haloImg.transform.SetAsFirstSibling();
+
+            float fase = Random.Range(0f, Mathf.PI * 2f);
+            float chispaTimer = 0f;
+            var glow = Nivel3UI.LuzSuave();
+            var est  = FrascoBrillante.Estrella();
+
+            while (go != null)
+            {
+                float t = Time.time;
+                // Vuelo sinusoidal por la parte superior de la pantalla
+                float x = Mathf.Sin(t * 0.35f + fase) * 820f;
+                float y = 350f + Mathf.Sin(t * 1.1f + fase * 0.5f) * 90f;
+                rt.anchoredPosition = new Vector2(x, y);
+                // Espejo según dirección
+                float velX = Mathf.Cos(t * 0.35f + fase);
+                rt.localScale = new Vector3(velX >= 0f ? 1f : -1f, 1f, 1f);
+                // Animación de aleteo
+                img.sprite = sprs[ciclo[(int)(t * 14f + fase) % ciclo.Length]];
+
+                // Rastro de brillos
+                chispaTimer -= Time.deltaTime;
+                if (chispaTimer <= 0f)
+                {
+                    chispaTimer = Random.Range(0.08f, 0.16f);
+                    Color c = Color.Lerp(new Color(0.7f, 0.8f, 1f), new Color(1f, 0.9f, 0.6f), Random.value);
+                    Particula.Crear(padre, est,
+                        rt.anchoredPosition + (Vector2)(Random.insideUnitCircle * 30f),
+                        Vector2.one * Random.Range(10f, 20f), c,
+                        new Vector2(Random.Range(-15f, 15f), Random.Range(-25f, -5f)),
+                        -5f, Random.Range(0.6f, 1.1f), Random.Range(-90f, 90f), 0.1f)
+                        .transform.SetSiblingIndex(1);
+                }
+
+                yield return null;
             }
         }
 
@@ -1246,6 +1850,73 @@ namespace FluxLab
             rect.localScale = Vector3.one;
         }
 
+        // Fuegos artificiales en el cielo al completar una receta
+        IEnumerator FuegosArtificiales()
+        {
+            var spr  = FrascoBrillante.Estrella();
+            var glow = Nivel3UI.LuzSuave();
+            var colores = new Color[]
+            {
+                new Color(1f,   0.88f, 0.2f,  1f),  // dorado
+                new Color(0.4f, 0.8f,  1f,    1f),  // azul celeste
+                new Color(1f,   0.35f, 0.8f,  1f),  // rosa fuerte
+                new Color(0.7f, 0.3f,  1f,    1f),  // violeta
+                new Color(0.2f, 1f,    0.55f, 1f),  // verde esmeralda
+                new Color(1f,   0.6f,  0.1f,  1f),  // naranja fuego
+            };
+
+            int disparos = Random.Range(4, 7);
+            for (int d = 0; d < disparos; d++)
+            {
+                float cx = Random.Range(-680f, 680f);
+                float cy = Random.Range(230f,  460f);
+                Color c  = colores[Random.Range(0, colores.Length)];
+                Color c2 = colores[Random.Range(0, colores.Length)]; // color secundario
+
+                // Flash de entrada grande
+                Particula.Crear(mundo, glow,
+                    new Vector2(cx, cy), Vector2.one * 220f,
+                    new Color(c.r, c.g, c.b, 0.95f),
+                    Vector2.zero, 0f, 0.4f, 0f, 2.8f);
+
+                // Corona principal: rayos largos
+                int rayos = Random.Range(16, 22);
+                for (int r = 0; r < rayos; r++)
+                {
+                    float ang   = r * Mathf.PI * 2f / rayos + Random.Range(-0.08f, 0.08f);
+                    float speed = Random.Range(380f, 650f);
+                    float lado  = Random.Range(26f, 48f);
+                    Particula.Crear(mundo, spr,
+                        new Vector2(cx, cy), Vector2.one * lado,
+                        new Color(c.r, c.g, c.b, 0.95f),
+                        new Vector2(Mathf.Cos(ang) * speed, Mathf.Sin(ang) * speed),
+                        160f, Random.Range(0.8f, 1.4f), Random.Range(-200f, 200f), 0.2f);
+                }
+
+                // Chispas secundarias más pequeñas con color diferente
+                for (int r = 0; r < 12; r++)
+                {
+                    float ang   = Random.Range(0f, Mathf.PI * 2f);
+                    float speed = Random.Range(200f, 420f);
+                    float lado  = Random.Range(14f, 24f);
+                    Particula.Crear(mundo, spr,
+                        new Vector2(cx + Random.Range(-20f, 20f), cy + Random.Range(-20f, 20f)),
+                        Vector2.one * lado,
+                        new Color(c2.r, c2.g, c2.b, 0.9f),
+                        new Vector2(Mathf.Cos(ang) * speed, Mathf.Sin(ang) * speed),
+                        200f, Random.Range(0.5f, 1f), Random.Range(-150f, 150f), 0.3f);
+                }
+
+                // Halo expansivo que crece y desaparece
+                Particula.Crear(mundo, glow,
+                    new Vector2(cx, cy), Vector2.one * 60f,
+                    new Color(1f, 1f, 0.9f, 0.8f),
+                    Vector2.zero, 0f, 0.7f, 0f, 3.5f);
+
+                yield return new WaitForSeconds(Random.Range(0.22f, 0.45f));
+            }
+        }
+
         // =====================================================================================
         // Vidas (frascos de vida)
         // =====================================================================================
@@ -1257,31 +1928,36 @@ namespace FluxLab
             relojRoturaVida = new float[TotalVidas];
             posicionVida = new Vector2[TotalVidas];
 
-            // Etiqueta encima
-            var etiqueta = Nivel3UI.Texto(raiz, "Vidas", 22,
-                new Color(0.95f, 0.82f, 0.55f, 0.9f),
-                new Vector2(470f, 308f), new Vector2(150f, 28f));
-            Nivel3UI.Contorno(etiqueta, new Color(0.1f, 0.05f, 0.03f, 0.7f), 1.5f);
+            // Fondo oscuro suave — no desentona con el escenario mágico
+            var fondoVidas = Nivel3UI.Imagen(raiz, "FondoVidas", Nivel3UI.LuzSuave(),
+                new Vector2(866f, 148f), new Vector2(230f, 220f));
+            fondoVidas.color = new Color(0.04f, 0.02f, 0.18f, 0.72f);
+            fondoVidas.raycastTarget = false;
 
-            // Sprite del frasco (pocion.png ya se usa en el botón Vaciar)
+            // Etiqueta dorada con contorno oscuro fuerte
+            var etiqueta = Nivel3UI.Texto(raiz, "Vidas", 32, new Color(1f, 0.88f, 0.5f, 1f),
+                new Vector2(866f, 220f), new Vector2(170f, 44f));
+            Nivel3UI.Contorno(etiqueta, new Color(0.04f, 0.02f, 0.1f, 1f), 3f);
+
+            // Sprite del frasco de vida
             Sprite spriteVida = Nivel3UI.SpriteDeArchivo("Menu/pocion.png");
             if (spriteVida == null)
                 spriteVida = FrascoQuebradizo.Disco();
 
-            float paso = 62f;
-            float cx = 470f - (TotalVidas - 1) * paso * 0.5f;
+            float paso = 57f;
+            float cx = 866f - (TotalVidas - 1) * paso * 0.5f;
             for (int i = 0; i < TotalVidas; i++)
             {
                 relojRoturaVida[i] = -1f;
-                posicionVida[i] = new Vector2(cx + i * paso, 272f);
+                posicionVida[i] = new Vector2(cx + i * paso, 143f);
 
-                // Glow de fondo (círculo suave detrás del frasco)
-                var glow = Nivel3UI.Imagen(raiz, "VidaGlow" + i, FrascoQuebradizo.Disco(),
-                    posicionVida[i], new Vector2(58f, 58f), true);
-                glow.color = new Color(0.9f, 0.35f, 0.1f, 0.22f);
+                // Halo cálido grande detrás del frasco
+                var glow = Nivel3UI.Imagen(raiz, "VidaGlow" + i, Nivel3UI.LuzSuave(),
+                    posicionVida[i], new Vector2(100f, 100f));
+                glow.color = new Color(1f, 0.42f, 0.08f, 0.5f);
 
                 imagenesVida[i] = Nivel3UI.Imagen(raiz, "Vida" + i, spriteVida,
-                    posicionVida[i], new Vector2(42f, 58f), true);
+                    posicionVida[i], new Vector2(56f, 80f), true);
                 imagenesVida[i].color = Color.white;
             }
         }
@@ -1364,28 +2040,125 @@ namespace FluxLab
         IEnumerator MostrarNumero(Transform padre, string texto, Color color)
         {
             Sonar("click", 1f);
-            var num = Nivel3UI.Texto(padre, texto, 220, color, new Vector2(0f, 40f), new Vector2(400f, 280f), TextAnchor.MiddleCenter, false);
-            Nivel3UI.Contorno(num, new Color(0.1f, 0.05f, 0.12f, 1f), 5f);
-            var halo = Nivel3UI.Imagen(padre, "Halo", FrascoQuebradizo.Disco(), new Vector2(0f, 40f), new Vector2(480f, 480f), false);
-            halo.color = new Color(color.r, color.g, color.b, 0f);
+            var num = Nivel3UI.Texto(padre, texto, 240, color, new Vector2(0f, 40f), new Vector2(420f, 300f), TextAnchor.MiddleCenter, false);
+            Nivel3UI.Contorno(num, new Color(0.1f, 0.05f, 0.12f, 1f), 6f);
+
+            // Tres halos de distintos tamaños
+            var haloA = Nivel3UI.Imagen(padre, "HaloA", FrascoQuebradizo.Disco(), new Vector2(0f, 40f), new Vector2(600f, 600f), false);
+            var haloB = Nivel3UI.Imagen(padre, "HaloB", Nivel3UI.LuzSuave(),       new Vector2(0f, 40f), new Vector2(380f, 380f), false);
+            haloA.color = haloB.color = new Color(color.r, color.g, color.b, 0f);
+
+            // Tres anillos expansivos (glow)
+            var glow = Nivel3UI.LuzSuave();
+            var ring1 = Nivel3UI.Imagen(padre, "Ring1", glow, new Vector2(0f, 40f), Vector2.one * 150f, false);
+            var ring2 = Nivel3UI.Imagen(padre, "Ring2", glow, new Vector2(0f, 40f), Vector2.one * 100f, false);
+            var ring3 = Nivel3UI.Imagen(padre, "Ring3", glow, new Vector2(0f, 40f), Vector2.one * 60f,  false);
+            ring1.color = new Color(color.r, color.g, color.b, 0.75f);
+            ring2.color = new Color(1f, 1f, 0.9f, 0.9f);
+            ring3.color = new Color(color.r, color.g, color.b, 0.9f);
+
+            var sprEst  = FrascoBrillante.Estrella();
+            var sprDisc = FrascoQuebradizo.Disco();
+
+            // --- Ráfaga inicial: estrellas + burbujas + chispas ---
+            // Corona de estrellas (24 rayos)
+            for (int i = 0; i < 24; i++)
+            {
+                float ang   = i * Mathf.PI * 2f / 24f;
+                float speed = Random.Range(220f, 480f);
+                float lado  = Random.Range(18f, 40f);
+                Color cr    = Color.Lerp(color, Color.white, Random.Range(0f, 0.45f));
+                Particula.Crear(raiz, sprEst, new Vector2(0f, 40f), Vector2.one * lado, cr,
+                    new Vector2(Mathf.Cos(ang) * speed, Mathf.Sin(ang) * speed),
+                    140f, Random.Range(0.55f, 1.1f), Random.Range(-220f, 220f), 0.12f);
+            }
+            // Burbujas que suben (12)
+            for (int i = 0; i < 12; i++)
+            {
+                float ox = Random.Range(-160f, 160f);
+                float speedY = Random.Range(130f, 280f);
+                float lado   = Random.Range(20f, 42f);
+                Color cb = new Color(color.r * 0.7f + 0.3f, color.g * 0.7f + 0.3f, 1f, 0.7f);
+                Particula.Crear(raiz, sprDisc, new Vector2(ox, 40f), Vector2.one * lado, cb,
+                    new Vector2(Random.Range(-30f, 30f), speedY),
+                    0f, Random.Range(0.8f, 1.6f), Random.Range(-25f, 25f), 0.3f);
+            }
+            // Chispas largas diagonales (8)
+            for (int i = 0; i < 8; i++)
+            {
+                float ang   = Random.Range(0f, Mathf.PI * 2f);
+                float speed = Random.Range(380f, 650f);
+                Particula.Crear(raiz, sprEst, new Vector2(Random.Range(-40f,40f), 40f),
+                    Vector2.one * Random.Range(10f, 22f), new Color(1f, 1f, 0.85f, 0.95f),
+                    new Vector2(Mathf.Cos(ang)*speed, Mathf.Sin(ang)*speed),
+                    240f, Random.Range(0.4f, 0.75f), Random.Range(-300f, 300f), 0.08f);
+            }
+            // Destellos de colores secundarios (10)
+            var colAlt = new Color[] {
+                new Color(1f,0.9f,0.3f,1f), new Color(0.5f,0.8f,1f,1f),
+                new Color(1f,0.4f,0.9f,1f), new Color(0.3f,1f,0.6f,1f)
+            };
+            for (int i = 0; i < 10; i++)
+            {
+                float ang   = Random.Range(0f, Mathf.PI * 2f);
+                float speed = Random.Range(150f, 300f);
+                float lado  = Random.Range(22f, 46f);
+                Particula.Crear(raiz, sprEst, new Vector2(Random.Range(-60f,60f), 40f), Vector2.one * lado,
+                    colAlt[Random.Range(0, colAlt.Length)],
+                    new Vector2(Mathf.Cos(ang)*speed, Mathf.Sin(ang)*speed),
+                    100f, Random.Range(0.6f, 1.2f), Random.Range(-180f,180f), 0.2f);
+            }
 
             float t = 0f;
-            while (t < 0.85f)
+            while (t < 0.9f)
             {
                 t += Time.deltaTime;
-                float k = t / 0.85f;
-                float entrada = Mathf.Clamp01(k / 0.35f);
-                float salida = Mathf.Clamp01((k - 0.75f) / 0.25f);
-                float escala = Mathf.LerpUnclamped(2.5f, 1f, SmoothRebote(entrada)) * Mathf.Lerp(1f, 0.5f, salida);
+                float k      = t / 0.9f;
+                float entrada = Mathf.Clamp01(k / 0.32f);
+                float salida  = Mathf.Clamp01((k - 0.74f) / 0.26f);
+                float pulso   = 1f + 0.07f * Mathf.Sin(t * 20f) * Mathf.Clamp01(entrada);
+                float escala  = Mathf.LerpUnclamped(2.8f, 1f, SmoothRebote(entrada)) * Mathf.Lerp(1f, 0.4f, salida) * pulso;
+
                 num.rectTransform.localScale = Vector3.one * escala;
                 num.color = new Color(color.r, color.g, color.b, Mathf.Clamp01(entrada * 3f) * (1f - salida));
-                halo.color = new Color(color.r, color.g, color.b, 0.42f * Mathf.Clamp01(entrada * 2f) * (1f - salida));
-                halo.rectTransform.localScale = Vector3.one * (0.6f + entrada * 0.5f);
+
+                // Halos late
+                float lat = 0.5f + 0.5f * Mathf.Sin(t * 12f);
+                haloA.color = new Color(color.r, color.g, color.b, (0.48f + 0.1f * lat) * Mathf.Clamp01(entrada * 2f) * (1f - salida));
+                haloA.rectTransform.localScale = Vector3.one * (0.5f + entrada * 0.65f + 0.03f * lat);
+                haloB.color = new Color(color.r, color.g, color.b, (0.35f + 0.08f * lat) * Mathf.Clamp01(entrada * 2f) * (1f - salida));
+                haloB.rectTransform.localScale = Vector3.one * (0.4f + entrada * 0.8f + 0.05f * lat);
+
+                // Anillos que se expanden rápido y desaparecen
+                float r1 = Mathf.Clamp01(k / 0.35f);
+                float r2 = Mathf.Clamp01((k - 0.05f) / 0.35f);
+                float r3 = Mathf.Clamp01((k - 0.10f) / 0.35f);
+                ring1.color = new Color(color.r, color.g, color.b, 0.75f * (1f - r1));
+                ring2.color = new Color(1f, 1f, 0.9f, 0.9f * (1f - r2));
+                ring3.color = new Color(color.r, color.g, color.b, 0.9f * (1f - r3));
+                ring1.rectTransform.localScale = Vector3.one * (1f + r1 * 4f);
+                ring2.rectTransform.localScale = Vector3.one * (1f + r2 * 3.2f);
+                ring3.rectTransform.localScale = Vector3.one * (1f + r3 * 2.5f);
+
+                // Chispitas continuas mientras está en pantalla
+                if (Random.value < 0.35f && entrada > 0.5f && salida < 0.3f)
+                {
+                    float ang = Random.Range(0f, Mathf.PI * 2f);
+                    Particula.Crear(raiz, sprEst, new Vector2(Random.Range(-80f,80f), 40f + Random.Range(-60f,60f)),
+                        Vector2.one * Random.Range(10f, 22f), colAlt[Random.Range(0,colAlt.Length)],
+                        new Vector2(Mathf.Cos(ang)*Random.Range(60f,160f), Mathf.Sin(ang)*Random.Range(60f,160f)),
+                        0f, Random.Range(0.4f,0.8f), 0f, 0.15f);
+                }
+
                 yield return null;
             }
 
             Destroy(num.gameObject);
-            Destroy(halo.gameObject);
+            Destroy(haloA.gameObject);
+            Destroy(haloB.gameObject);
+            Destroy(ring1.gameObject);
+            Destroy(ring2.gameObject);
+            Destroy(ring3.gameObject);
         }
 
         IEnumerator MostrarGrito(Transform padre, string frase, Color colorBorde)
