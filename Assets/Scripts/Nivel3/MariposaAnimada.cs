@@ -21,12 +21,15 @@ namespace FluxLab
 
         public float escala = 0.5f;          // tamaño: 1 = el dibujo tal cual
         public float velocidad = 150f;
+        public Color colorHalo = new Color(0.65f, 0.7f, 1f, 0.22f);
+        public float tamanoHalo = 150f;
+        public float frecuenciaChispa = 0.12f;
 
         // Cuadros: 0 a 4 aleteo, 5 reposo, 6 preparación, 7 impulso, 8 vuelo, 9 aterrizaje, 10 posa
         static readonly int[] CicloAleteo = { 0, 1, 2, 3, 4, 3, 2, 1 };
 
-        // Zona por la que vuela (coordenadas del lienzo)
-        static readonly Rect Zona = new Rect(-780f, -60f, 1560f, 480f);
+        // Zona por la que vuela (coordenadas del lienzo) — toda la pantalla
+        static readonly Rect Zona = new Rect(-900f, -300f, 1800f, 780f);
 
         Transform capa;
         Vector2[] posaderos;
@@ -102,8 +105,8 @@ namespace FluxLab
                 cuadros[i] = Nivel3UI.SpriteOpcional("FluxLab/Mariposa/mariposa_" + i);
 
             // Un halo suave que la acompaña
-            sombraLuz = Nivel3UI.Imagen(transform, "Halo", Nivel3UI.LuzSuave(), Vector2.zero, Vector2.one * 150f);
-            sombraLuz.color = new Color(0.65f, 0.7f, 1f, 0.22f);
+            sombraLuz = Nivel3UI.Imagen(transform, "Halo", Nivel3UI.LuzSuave(), Vector2.zero, Vector2.one * tamanoHalo);
+            sombraLuz.color = colorHalo;
             sombraLuz.transform.SetAsFirstSibling();
 
             pos = new Vector2(-300f, 250f);
@@ -325,7 +328,7 @@ namespace FluxLab
                 proximaChispa -= dt;
                 if (proximaChispa <= 0f)
                 {
-                    proximaChispa = Random.Range(0.08f, 0.16f);
+                    proximaChispa = Random.Range(frecuenciaChispa * 0.6f, frecuenciaChispa * 1.4f);
                     Color color = Color.Lerp(new Color(0.7f, 0.8f, 1f), new Color(1f, 0.9f, 0.6f), Random.value);
                     Particula.Crear(capa, FrascoBrillante.Estrella(), pos + Random.insideUnitCircle * 25f * escala * 2f,
                         Vector2.one * Random.Range(10f, 22f), color, new Vector2(Random.Range(-15f, 15f), Random.Range(-30f, -5f)), -5f,
