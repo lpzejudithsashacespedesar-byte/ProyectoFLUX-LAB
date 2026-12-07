@@ -13,15 +13,16 @@ namespace FluxLab
     {
         // Dónde está la boca del caldero dentro de su dibujo (fracciones del alto y del ancho).
         // Se ajustan si el dibujo cambia.
-        public float bocaY = 0.752f;
+        public float bocaY = 0.54f;
         public float bocaAncho = 0.50f;
         // El dibujo tiene un poco de aire bajo las patas (fracción del alto); se descuenta para que apoye en la mesa.
-        public float margenInferior = 0.057f;
+        public float margenInferior = 0.02f;
 
         static readonly Color VerdeBase = new Color(0.4f, 1f, 0.4f);
 
         RectTransform raiz;
         Image cuerpo;
+        Image halo;
         Image brillo;
         Image destello;
         Transform padre;
@@ -31,8 +32,7 @@ namespace FluxLab
         float alto;
         float energia;
         Color colorMagia = VerdeBase;
-        float proximaBurbuja;
-        Sprite[] burbujas;
+        float cicloH = 0f;
 
         /// <summary>Centro de la boca, en coordenadas del lienzo.</summary>
         public Vector2 Boca
@@ -64,20 +64,44 @@ namespace FluxLab
             caldero.posicionBase = new Vector2(x, ySuelo);
             caldero.ancho = ancho;
             caldero.alto = alto;
-            caldero.burbujas = new[]
-            {
-                Resources.Load<Sprite>("FluxLab/burbuja_a"),
-                Resources.Load<Sprite>("FluxLab/burbuja_b"),
-                Resources.Load<Sprite>("FluxLab/burbuja_c")
-            };
-
             // Todo lo de dentro se coloca respecto al centro del caldero.
+            // El halo va primero para que quede detrás del dibujo del caldero.
+            caldero.halo = Nivel3UI.Imagen(go.transform, "Halo", Nivel3UI.LuzSuave(), new Vector2(0f, alto * 0.1f), new Vector2(ancho * 2.4f, alto * 2.1f));
+            caldero.halo.color = new Color(VerdeBase.r, VerdeBase.g, VerdeBase.b, 0f);
             caldero.cuerpo = Nivel3UI.Imagen(go.transform, "Cuerpo", dibujo != null ? dibujo : Nivel3UI.Solido(), Vector2.zero, r.sizeDelta, true);
             float yBoca = alto * caldero.bocaY - alto * 0.5f;
-            caldero.brillo = Nivel3UI.Imagen(go.transform, "Brillo", Nivel3UI.LuzSuave(), new Vector2(0f, yBoca), new Vector2(ancho * caldero.bocaAncho * 1.8f, alto * 0.25f));
+            caldero.brillo = Nivel3UI.Imagen(go.transform, "Brillo", Nivel3UI.LuzSuave(), new Vector2(0f, yBoca), new Vector2(ancho * caldero.bocaAncho * 2.4f, alto * 0.38f));
             caldero.destello = Nivel3UI.Imagen(go.transform, "Destello", Nivel3UI.LuzSuave(), new Vector2(0f, yBoca), new Vector2(ancho * 1.7f, alto * 1.3f));
             caldero.destello.color = new Color(1f, 1f, 1f, 0f);
             return caldero;
+        }
+
+        void Start()
+        {
+            StartCoroutine(ChispasAmbiente());
+        }
+
+        IEnumerator ChispasAmbiente()
+        {
+            var colores = new Color[]
+            {
+                new Color(0.3f, 1f,   0.9f, 0.9f),
+                new Color(1f,   1f,   0.5f, 0.8f),
+                new Color(0.8f, 0.4f, 1f,   0.8f),
+                new Color(0.5f, 1f,   0.5f, 0.9f),
+            };
+            while (true)
+            {
+                Color c = colores[Random.Range(0, colores.Length)];
+                float lado = Random.Range(10f, 24f);
+                Vector2 desde = Boca + new Vector2(
+                    Random.Range(-1f, 1f) * ancho * bocaAncho * 0.45f,
+                    Random.Range(-8f, 10f));
+                Particula.Crear(padre, FrascoBrillante.Estrella(), desde, Vector2.one * lado, c,
+                    new Vector2(Random.Range(-25f, 25f), Random.Range(60f, 130f)),
+                    0f, Random.Range(0.8f, 1.4f), Random.Range(-80f, 80f), 0.3f);
+                yield return new WaitForSeconds(Random.Range(0.08f, 0.18f));
+            }
         }
 
         void Update()
@@ -85,33 +109,26 @@ namespace FluxLab
             float dt = Time.deltaTime;
             energia = Mathf.MoveTowards(energia, 0f, dt * 1.1f);
 
+            // Ciclo de color continuo: cuando no hay magia activa el caldero cambia de color solo
+            cicloH = (cicloH + dt * 0.09f) % 1f;
+            if (energia < 0.15f)
+                colorMagia = Color.Lerp(colorMagia, Color.HSVToRGB(cicloH, 0.9f, 1f), dt * 0.5f);
+
+            // Halo exterior que late lentamente detrás del caldero — muy visible.
+            float lentitud = 0.5f + 0.5f * Mathf.Sin(Time.time * 1.1f);
+            // Color base del halo: cian mágico que se tiñe con el ingrediente activo.
+            Color haloBase = Color.Lerp(new Color(0.3f, 1f, 0.88f), colorMagia, Mathf.Clamp01(energia * 1.2f));
+            halo.color = new Color(haloBase.r, haloBase.g, haloBase.b,
+                Mathf.Clamp01(0.38f + 0.22f * lentitud + 0.35f * energia));
+            halo.rectTransform.localScale = Vector3.one * (1f + 0.07f * lentitud + 0.22f * energia);
+
             // La luz del líquido late suave; con la magia se tiñe y crece.
             float latido = 0.5f + 0.5f * Mathf.Sin(Time.time * 2.2f);
             Color c = Color.Lerp(VerdeBase, colorMagia, Mathf.Clamp01(energia * 1.4f));
-            brillo.color = new Color(c.r, c.g, c.b, Mathf.Clamp01(0.22f + 0.16f * latido + 0.55f * energia));
-            brillo.rectTransform.localScale = Vector3.one * (1f + 0.5f * energia);
+            brillo.color = new Color(c.r, c.g, c.b, Mathf.Clamp01(0.65f + 0.30f * latido + 0.70f * energia));
+            brillo.rectTransform.localScale = Vector3.one * (1f + 0.12f * latido + 0.55f * energia);
 
             raiz.anchoredPosition = posicionBase + sacudida;
-
-            // Burbujas que suben desde la boca y se apagan
-            proximaBurbuja -= dt;
-            if (proximaBurbuja <= 0f)
-            {
-                proximaBurbuja = Random.Range(0.22f, 0.5f);
-                SoltarBurbuja();
-            }
-        }
-
-        void SoltarBurbuja()
-        {
-            Sprite sprite = burbujas[Random.Range(0, burbujas.Length)];
-            if (sprite == null)
-                return;
-
-            float lado = Random.Range(24f, 46f);
-            Vector2 desde = Boca + new Vector2(Random.Range(-1f, 1f) * ancho * bocaAncho * 0.4f, Random.Range(-8f, 8f));
-            Particula.Crear(padre, sprite, desde, Vector2.one * lado, new Color(0.85f, 1f, 0.85f, 0.85f),
-                new Vector2(Random.Range(-12f, 12f), Random.Range(55f, 95f)), 0f, Random.Range(1.2f, 1.8f), 0f, 0.6f);
         }
 
         // ---------------- Reacciones ----------------
@@ -248,5 +265,6 @@ namespace FluxLab
 
             raiz.localScale = Vector3.one;
         }
+
     }
 }

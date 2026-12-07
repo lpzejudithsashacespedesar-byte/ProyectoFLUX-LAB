@@ -10,7 +10,7 @@ namespace FluxLab
     /// </summary>
     public class FrascoBrillante : MonoBehaviour
     {
-        const int CantidadEstrellas = 3;
+        const int CantidadEstrellas = 5;
 
         static Sprite luzSuave;
         static Sprite estrella;
@@ -48,7 +48,7 @@ namespace FluxLab
             fase = Random.Range(0f, 6.28f);
             velocidadPulso = Random.Range(1.2f, 2f);
 
-            luz = Imagen("Luz", Vector2.zero, new Vector2(ancho * 1.25f, alto * 1.15f), LuzSuave());
+            luz = Imagen("Luz", Vector2.zero, new Vector2(ancho * 1.75f, alto * 1.6f), LuzSuave());
 
             Color claro = Color.Lerp(color, Color.white, 0.65f);
             for (int i = 0; i < CantidadEstrellas; i++)
@@ -56,7 +56,7 @@ namespace FluxLab
                 // Repartidas alrededor del frasco: arriba-izquierda, derecha y abajo-izquierda, con algo de azar.
                 float angulo = (i * 120f + 40f + Random.Range(-25f, 25f)) * Mathf.Deg2Rad;
                 var posicion = new Vector2(Mathf.Cos(angulo) * ancho * 0.5f, Mathf.Sin(angulo) * alto * 0.42f);
-                tamano[i] = Random.Range(0.1f, 0.16f) * alto;
+                tamano[i] = Random.Range(0.14f, 0.24f) * alto;
                 estrellas[i] = Imagen("Estrella" + i, posicion, Vector2.one * tamano[i], Estrella());
                 estrellas[i].color = new Color(claro.r, claro.g, claro.b, 0f);
                 ritmo[i] = Random.Range(1.3f, 2.4f);
@@ -83,9 +83,9 @@ namespace FluxLab
         {
             float t = Time.time;
 
-            // Luz: sube y baja suavemente, apenas insinuada para no tapar el dibujo.
+            // Luz: sube y baja suavemente.
             float pulso = 0.5f + 0.5f * Mathf.Sin(t * velocidadPulso + fase);
-            luz.color = new Color(color.r, color.g, color.b, 0.03f + 0.14f * pulso);
+            luz.color = new Color(color.r, color.g, color.b, 0.09f + 0.24f * pulso);
 
             // Estrellitas: aparecen, brillan y se apagan; cada una a su ritmo.
             Color claro = Color.Lerp(color, Color.white, 0.65f);
@@ -93,8 +93,8 @@ namespace FluxLab
             {
                 float onda = Mathf.Max(0f, Mathf.Sin(t * ritmo[i] + desfase[i]));
                 onda *= onda;
-                estrellas[i].color = new Color(claro.r, claro.g, claro.b, onda);
-                estrellas[i].rectTransform.localScale = Vector3.one * (0.5f + 0.7f * onda);
+                estrellas[i].color = new Color(claro.r, claro.g, claro.b, Mathf.Clamp01(onda * 1.4f));
+                estrellas[i].rectTransform.localScale = Vector3.one * (0.6f + 1.0f * onda);
                 estrellas[i].rectTransform.localRotation = Quaternion.Euler(0f, 0f, t * giro[i]);
             }
         }
