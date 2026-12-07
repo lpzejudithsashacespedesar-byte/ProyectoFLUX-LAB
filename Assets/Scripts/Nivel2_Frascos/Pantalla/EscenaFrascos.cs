@@ -556,76 +556,16 @@ namespace FluxLab.Nivel2
         }
 
         // ───────────────────────── Bandeja tallada ─────────────────────────
-        // La imagen "bandeja" (Mesa del Aprendiz) trae 6 tablas de colores pegadas. Como en este nivel
-        // las cartas cambian de lugar, cada tabla se recorta aparte y viaja con su figura.
-
-        const float BandejaAnchoArte = 1509f;   // tamaño de la imagen original, en píxeles
-        const float BandejaAltoArte = 174f;
-        const float TablaAnchoArte = 206f;      // cada tabla de color dentro de la imagen
-        const float TablaAltoArte = 149f;
-        const float TablaCentroYArte = 80.5f;   // desde arriba
-        static readonly float[] TablaCentroXArte = { 137f, 382f, 628f, 876f, 1123f, 1373f };
-
-        static readonly Vector2 CentroBandeja = new Vector2(-90f, -440f);
-        const float AnchoBandeja = 1352f;
-        static float EscalaBandeja => AnchoBandeja / BandejaAnchoArte;
-        const float AlturaGema = 14f;           // la figura va un poco arriba del centro de su tabla
-
-        // Qué tabla de color le toca a cada ingrediente (rojo, azul, amarillo, verde, morado, naranja).
-        static int ColorDeTabla(IngredientKind tipo)
-        {
-            switch (tipo)
-            {
-                case IngredientKind.Fuego: return 0;
-                case IngredientKind.Gota: return 1;
-                case IngredientKind.Polvo: return 2;
-                case IngredientKind.Hierba: return 3;
-                case IngredientKind.Cristal: return 4;
-                default: return 5;
-            }
-        }
-
-        // Centro del lugar número "puesto" de la bandeja (0 = el de la izquierda), en la pantalla.
-        static Vector2 LugarEnBandeja(int puesto)
-        {
-            float k = EscalaBandeja;
-            float x = (TablaCentroXArte[Mathf.Clamp(puesto, 0, TablaCentroXArte.Length - 1)] - BandejaAnchoArte * 0.5f) * k;
-            float y = (BandejaAltoArte * 0.5f - TablaCentroYArte) * k;
-            return CentroBandeja + new Vector2(x, y);
-        }
-
-        // Recorta una tabla de color de la imagen de la bandeja.
-        Sprite TablaDeColor(int cual)
-        {
-            Sprite bandeja = BandejaTallada;
-            if (bandeja == null)
-                return null;
-            Rect zona = bandeja.rect;
-            float x = zona.x + TablaCentroXArte[cual] - TablaAnchoArte * 0.5f;
-            float y = zona.y + BandejaAltoArte - TablaCentroYArte - TablaAltoArte * 0.5f;
-            return Sprite.Create(bandeja.texture, new Rect(x, y, TablaAnchoArte, TablaAltoArte), new Vector2(0.5f, 0.5f), 100f);
-        }
-
         void ConstruirBandeja(Transform padre, System.Action<IngredientKind> alElegir, System.Action vaciar)
         {
-            // El marco de madera con sus 6 huecos; encima, la tabla de color de cada ingrediente.
-            float k = EscalaBandeja;
-            Sprite arteBandeja = BandejaTallada;
-            var repisa = Imagen(padre, "Bandeja", arteBandeja != null ? arteBandeja : Madera, CentroBandeja, new Vector2(AnchoBandeja, BandejaAltoArte * k), arteBandeja != null);
-            var sombraRepisa = repisa.gameObject.AddComponent<Shadow>();
-            sombraRepisa.effectColor = new Color(0f, 0f, 0f, 0.4f);
-            sombraRepisa.effectDistance = new Vector2(0f, -6f);
-
-            float ancho = TablaAnchoArte * k;
+            Sprite arte = BandejaTallada;
             foreach (IngredientKind tipo in RecetaFrascos.Todos)
             {
                 Ing info = catalogo[tipo];
-                Sprite tabla = TablaDeColor(ColorDeTabla(tipo));
-                var carta = Imagen(padre, "Carta_" + tipo, tabla != null ? tabla : Pergamino, Vector2.zero, new Vector2(ancho, TablaAltoArte * k), tabla != null);
-                carta.raycastTarget = true;
+                var carta = BandejaIngredientes.CrearCarta(padre, tipo, Vector2.zero, arte, arte == null ? Pergamino : null, out Graphic marco);
 
                 var boton = carta.gameObject.AddComponent<Button>();
-                boton.targetGraphic = carta;
+                boton.targetGraphic = marco;
                 boton.navigation = new Navigation { mode = Navigation.Mode.None };
                 var colores = boton.colors;
                 colores.highlightedColor = new Color(1f, 0.97f, 0.9f, 1f);
@@ -636,28 +576,28 @@ namespace FluxLab.Nivel2
                 boton.onClick.AddListener(() => alElegir(capturado));
                 carta.gameObject.AddComponent<HoverScale>().scale = 1.08f;
 
-                // Halo claro que late detrás de la figura (sobre la tabla de color se ve como un brillo).
-                var halo = Imagen(carta.transform, "Halo", disco, new Vector2(0f, AlturaGema), new Vector2(104f, 104f), false);
+                // Halo que late detrás de la figura.
+                var halo = Imagen(carta.transform, "Halo", disco, new Vector2(0f, BandejaIngredientes.AlturaGema), new Vector2(104f, 104f), false);
                 Color brillo = Color.Lerp(info.Glow, Color.white, 0.55f);
                 brillo.a = 0.45f;
                 halo.color = brillo;
                 halosBandeja.Add(halo);
 
                 // Solo la figura, igual que en la receta, para no confundir. El frasco aparece al echarlo.
-                var gema = Imagen(carta.transform, "Gema", Spr(info.Sprite), new Vector2(0f, AlturaGema), new Vector2(64f, 64f), true);
+                var gema = Imagen(carta.transform, "Gema", Spr(info.Sprite), new Vector2(0f, BandejaIngredientes.AlturaGema), new Vector2(64f, 64f), true);
                 gemasBandeja.Add(gema.rectTransform);
 
                 // El nombre en letra crema, como en la Mesa del Aprendiz.
                 var nombre = Texto(carta.transform, info.Nombre, 25, Hex("#fff3da"), FontStyle.Bold);
                 nombre.rectTransform.anchoredPosition = new Vector2(0f, -36f);
-                nombre.rectTransform.sizeDelta = new Vector2(ancho - 10f, 34f);
+                nombre.rectTransform.sizeDelta = new Vector2(BandejaIngredientes.TamanoCarta.x - 10f, 34f);
                 var contornoNombre = nombre.gameObject.AddComponent<Outline>();
                 contornoNombre.effectColor = new Color(0.1f, 0.05f, 0.03f, 0.75f);
                 contornoNombre.effectDistance = new Vector2(1.6f, -1.6f);
 
                 // Sin número en la carta (confundía con los números de la receta).
                 // Las teclas 1-6 siguen funcionando según la posición en pantalla.
-                cartas[tipo] = carta.rectTransform;
+                cartas[tipo] = carta;
             }
 
             AcomodarBandeja(RecetaFrascos.Todos, false);
@@ -676,7 +616,7 @@ namespace FluxLab.Nivel2
                 puntaBarra.rectTransform.localScale = Vector3.one * (1f + Mathf.Sin(t * 8f) * 0.18f);
             for (int i = 0; i < gemasBandeja.Count; i++)
             {
-                gemasBandeja[i].anchoredPosition = new Vector2(0f, AlturaGema + Mathf.Sin(t * 2.2f + i * 0.9f) * 3.5f);
+                gemasBandeja[i].anchoredPosition = new Vector2(0f, BandejaIngredientes.AlturaGema + Mathf.Sin(t * 2.2f + i * 0.9f) * 3.5f);
                 gemasBandeja[i].localRotation = Quaternion.Euler(0f, 0f, Mathf.Sin(t * 1.6f + i) * 4f);
                 Color c = halosBandeja[i].color;
                 c.a = 0.35f + Mathf.Sin(t * 2.6f + i * 0.9f) * 0.12f;
@@ -1159,7 +1099,7 @@ namespace FluxLab.Nivel2
             for (int i = 0; i < orden.Length; i++)
             {
                 RectTransform carta = cartas[orden[i]];
-                carta.anchoredPosition = LugarEnBandeja(i);
+                carta.anchoredPosition = BandejaIngredientes.Posicion(i, orden.Length);
                 if (animar)
                     host.StartCoroutine(Pop(carta));
             }
@@ -1168,8 +1108,8 @@ namespace FluxLab.Nivel2
         {
             RectTransform primero = cartas[orden[a]];
             RectTransform segundo = cartas[orden[b]];
-            Vector2 inicio = LugarEnBandeja(a);
-            Vector2 destino = LugarEnBandeja(b);
+            Vector2 inicio = BandejaIngredientes.Posicion(a, orden.Length);
+            Vector2 destino = BandejaIngredientes.Posicion(b, orden.Length);
             const float duracion = 0.5f;
 
             for (float tiempo = 0f; tiempo < duracion; tiempo += Time.deltaTime)

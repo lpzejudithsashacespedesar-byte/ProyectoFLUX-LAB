@@ -307,12 +307,12 @@ namespace FluxLab
 
         void LlenarCatalogo()
         {
-            catalogo[IngredientKind.Fuego]   = new Ing { sprite = "Nivel3/ingredientes/fuego",    nombre = "Esencia", color = Nivel3UI.Hex("#e23b3b") };
-            catalogo[IngredientKind.Gota]    = new Ing { sprite = "Nivel3/ingredientes/agua",     nombre = "Gota",    color = Nivel3UI.Hex("#3a78d8") };
-            catalogo[IngredientKind.Polvo]   = new Ing { sprite = "Nivel3/ingredientes/estrella", nombre = "Polvo",   color = Nivel3UI.Hex("#f0c43a") };
-            catalogo[IngredientKind.Hierba]  = new Ing { sprite = "Nivel3/ingredientes/cuadrado", nombre = "Hierba",  color = Nivel3UI.Hex("#3ea86a") };
-            catalogo[IngredientKind.Cristal] = new Ing { sprite = "Nivel3/ingredientes/pentagono",nombre = "Cristal", color = Nivel3UI.Hex("#8a4ec4") };
-            catalogo[IngredientKind.Lagrima] = new Ing { sprite = "Nivel3/ingredientes/luna",     nombre = "Lágrima", color = Nivel3UI.Hex("#f08a2a") };
+            catalogo[IngredientKind.Fuego]   = new Ing { sprite = "gem_red_circle",    nombre = "Esencia", color = Nivel3UI.Hex("#e23b3b") };
+            catalogo[IngredientKind.Gota]    = new Ing { sprite = "gem_blue_triangle",     nombre = "Gota",    color = Nivel3UI.Hex("#3a78d8") };
+            catalogo[IngredientKind.Polvo]   = new Ing { sprite = "gem_yellow_star", nombre = "Polvo",   color = Nivel3UI.Hex("#f0c43a") };
+            catalogo[IngredientKind.Hierba]  = new Ing { sprite = "gem_green_square", nombre = "Hierba",  color = Nivel3UI.Hex("#3ea86a") };
+            catalogo[IngredientKind.Cristal] = new Ing { sprite = "gem_purple_pentagon",nombre = "Cristal", color = Nivel3UI.Hex("#8a4ec4") };
+            catalogo[IngredientKind.Lagrima] = new Ing { sprite = "gem_orange_crescent",     nombre = "Lágrima", color = Nivel3UI.Hex("#f08a2a") };
         }
 
         void Construir()
@@ -443,129 +443,49 @@ namespace FluxLab
             grillo = GrilloAnimado.Crear(capa, plataformasGrillo, mishi);
         }
 
-        // ---- La bandeja de ingredientes ----
-        // Con arte (bandeja.png) las 6 cartas ya vienen dibujadas dentro de la bandeja: se ponen encima botones
-        // invisibles con la gema y el nombre. Estas medidas son de esa imagen (2172 x 724 píxeles).
-        const float BandejaAncho = 2172f;
-        const float BandejaAlto = 724f;
-        const float CartaAncho = 300f;
-        const float CartaAlto = 430f;
-        const float CartaCentroY = 355f;       // desde el borde de arriba de la imagen
-        static readonly float[] CartaCentroX = { 197f, 552f, 907f, 1262f, 1617f, 1972f };
-
-        // Sin arte: cartas lisas, cada una del color pastel de su ingrediente
-        static readonly string[] PastelCarta = { "#f4a79c", "#9cc3f2", "#f6dc8c", "#a4e0a8", "#c8a6ee", "#f6c08a" };
-
         void ConstruirFlores() { }
 
         void ConstruirBandeja()
         {
-            Sprite arteBandeja = Nivel3UI.SpriteUI("bandeja");
-            float yBandeja = arteBandeja != null ? -380f : -470f;
+            Sprite arte = Nivel3UI.SpriteUI("bandeja");
+            Sprite alternativa = arte == null ? Nivel3UI.Spr("panel_beige") : null;
+            var centroGema = new Vector2(0f, BandejaIngredientes.AlturaGema);
+            posicionesGema = new Vector2[Orden.Length];
 
-            if (arteBandeja != null)
-                ConstruirBandejaConCartas(arteBandeja, new Vector2(50f, yBandeja));
-            else
-                ConstruirBandejaLisa();
+            for (int i = 0; i < Orden.Length; i++)
+            {
+                IngredientKind tipo = Orden[i];
+                Ing info = catalogo[tipo];
+                Vector2 posicion = BandejaIngredientes.Posicion(i, Orden.Length);
+                posicionesGema[i] = posicion + centroGema;
 
-            // Vaciar: botón ancho con una poción a la izquierda
-            var vaciar = Nivel3UI.BotonConArte(raiz, "boton_ancho", "Vaciar", new Vector2(arteBandeja != null ? 790f : 745f, yBandeja),
-                new Vector2(arteBandeja != null ? 252f : 270f, arteBandeja != null ? 95f : 105f), Vaciar, 34);
+                var carta = BandejaIngredientes.CrearCarta(raiz, tipo, posicion, arte, alternativa, out Graphic marco);
+                var boton = carta.gameObject.AddComponent<Button>();
+                boton.targetGraphic = marco;
+                boton.navigation = new Navigation { mode = Navigation.Mode.None };
+                boton.onClick.AddListener(() => Elegir(tipo));
+                carta.gameObject.AddComponent<HoverScale>().scale = 1.08f;
+
+                var halo = Nivel3UI.Imagen(carta, "Halo", Nivel3UI.LuzSuave(), centroGema, Vector2.one * 104f);
+                Color brillo = Color.Lerp(info.color, Color.white, 0.55f);
+                brillo.a = 0.45f;
+                halo.color = brillo;
+                Nivel3UI.Imagen(carta, "Gema", FiguraIngrediente(info), centroGema, Vector2.one * 64f, true);
+
+                var nombre = Nivel3UI.Texto(carta, info.nombre, 25, Nivel3UI.Hex("#fff3da"),
+                    new Vector2(0f, -36f), new Vector2(BandejaIngredientes.TamanoCarta.x - 10f, 34f));
+                Nivel3UI.Contorno(nombre, new Color(0.1f, 0.05f, 0.03f, 0.75f), 1.6f);
+            }
+
+            float yBandeja = BandejaIngredientes.Posicion(0, Orden.Length).y;
+            var vaciar = Nivel3UI.BotonConArte(raiz, "boton_ancho", "Vaciar", new Vector2(790f, yBandeja),
+                new Vector2(252f, 95f), Vaciar, 34);
             vaciar.transform.GetChild(0).GetComponent<RectTransform>().anchoredPosition = new Vector2(26f, 0f);
             Nivel3UI.Icono(vaciar.transform, "pocion.png", new Vector2(-66f, 0f), 48f);
         }
 
-        void ConstruirBandejaConCartas(Sprite arte, Vector2 centro)
-        {
-            const float ancho = 1300f;
-            float k = ancho / BandejaAncho;
-            Nivel3UI.Imagen(raiz, "Bandeja", arte, centro, new Vector2(ancho, BandejaAlto * k));
-
-            posicionesGema = new Vector2[Orden.Length];
-
-            for (int i = 0; i < Orden.Length; i++)
-            {
-                IngredientKind tipo = Orden[i];
-                Ing info = catalogo[tipo];
-
-                // Centro de esta carta dentro de la bandeja
-                float cx = (CartaCentroX[i] - BandejaAncho * 0.5f) * k;
-                float cy = (BandejaAlto * 0.5f - CartaCentroY) * k;
-                Vector2 posicion = centro + new Vector2(cx, cy);
-                posicionesGema[i] = posicion + new Vector2(0f, 16f); // posición de la gema en raiz
-
-                // Un botón casi invisible del tamaño de la carta
-                var carta = Nivel3UI.Imagen(raiz, "Carta_" + tipo, Nivel3UI.Solido(), posicion, new Vector2(CartaAncho * k, CartaAlto * k));
-                carta.color = new Color(1f, 1f, 1f, 0.01f);
-                carta.raycastTarget = true;
-                var boton = carta.gameObject.AddComponent<Button>();
-                boton.targetGraphic = carta;
-                boton.transition = Selectable.Transition.None;
-                boton.navigation = new Navigation { mode = Navigation.Mode.None };
-                IngredientKind elegido = tipo;
-                boton.onClick.AddListener(() => Elegir(elegido));
-                carta.gameObject.AddComponent<HoverScale>().scale = 1.06f;
-
-                // La gema en la parte de arriba, el nombre sobre el listón y el número en la esquina
-                // La carta es lisa y de un solo color: la gema arriba y el nombre debajo, con letra clara y sombra suave
-                Nivel3UI.Imagen(carta.transform, "Gema", Nivel3UI.Spr(info.sprite), new Vector2(0f, 18f), Vector2.one * 150f, true);
-                var nombre = Nivel3UI.Texto(carta.transform, info.nombre, 25, Nivel3UI.Hex("#fff3da"), new Vector2(0f, -36f), new Vector2(170f, 34f));
-                Nivel3UI.Contorno(nombre, new Color(0.1f, 0.05f, 0.03f, 0.75f), 1.6f);
-                var numero = Nivel3UI.Texto(carta.transform, (i + 1).ToString(), 22, Nivel3UI.Hex("#fff3da"), new Vector2(-70f, 44f), new Vector2(34f, 28f));
-                Nivel3UI.Contorno(numero, new Color(0.1f, 0.05f, 0.03f, 0.75f), 1.4f);
-
-                // Halo colorido pulsante + chispas mágicas en el color de cada ingrediente
-                BrilloCarta.Crear(carta.transform, CartaAncho * k, CartaAlto * k, info.color);
-                FrascoBrillante.Crear(carta.transform, 62f, 92f, info.color);
-            }
-        }
-
-        void ConstruirBandejaLisa()
-        {
-            var bandeja = Nivel3UI.Imagen(raiz, "Bandeja", Nivel3UI.Spr("panel_beige"), new Vector2(-40f, -470f), new Vector2(1280f, 168f));
-            bandeja.type = Image.Type.Sliced;
-            bandeja.color = new Color(0.91f, 0.78f, 0.58f, 0.94f);
-
-            const float anchoCarta = 176f;
-            const float altoCarta = 142f;
-            const float hueco = 14f;
-            float total = Orden.Length * anchoCarta + (Orden.Length - 1) * hueco;
-            float x = -total * 0.5f + anchoCarta * 0.5f - 70f;
-
-            posicionesGema = new Vector2[Orden.Length];
-
-            for (int i = 0; i < Orden.Length; i++)
-            {
-                IngredientKind tipo = Orden[i];
-                Ing info = catalogo[tipo];
-                posicionesGema[i] = new Vector2(x, -468f + 24f);
-
-                var carta = Nivel3UI.Imagen(raiz, "Carta_" + tipo, Nivel3UI.Spr("panel_beige"), new Vector2(x, -468f), new Vector2(anchoCarta, altoCarta));
-                carta.type = Image.Type.Sliced;
-                carta.color = Color.Lerp(Color.white, Nivel3UI.Hex(PastelCarta[i]), 0.65f);
-                carta.raycastTarget = true;
-                var sombra = carta.gameObject.AddComponent<Shadow>();
-                sombra.effectColor = new Color(0.28f, 0.16f, 0.08f, 0.28f);
-                sombra.effectDistance = new Vector2(0f, -4f);
-
-                var boton = carta.gameObject.AddComponent<Button>();
-                boton.targetGraphic = carta;
-                boton.navigation = new Navigation { mode = Navigation.Mode.None };
-                IngredientKind elegido = tipo;
-                boton.onClick.AddListener(() => Elegir(elegido));
-                carta.gameObject.AddComponent<HoverScale>().scale = 1.05f;
-
-                Nivel3UI.Imagen(carta.transform, "Gema", Nivel3UI.Spr(info.sprite), new Vector2(0f, 24f), Vector2.one * 112f, true);
-                var banda = Nivel3UI.Imagen(carta.transform, "Banda", Nivel3UI.Solido(), new Vector2(0f, -48f), new Vector2(anchoCarta - 18f, 40f));
-                banda.color = info.color;
-                Nivel3UI.Texto(carta.transform, info.nombre, 26, Color.white, new Vector2(0f, -48f), new Vector2(anchoCarta - 16f, 38f), TextAnchor.MiddleCenter, true);
-                Nivel3UI.Texto(carta.transform, (i + 1).ToString(), 26, Nivel3UI.Hex("#6a4b32"), new Vector2(-62f, 48f), new Vector2(40f, 32f));
-
-                BrilloCarta.Crear(carta.transform, anchoCarta, altoCarta, info.color);
-                FrascoBrillante.Crear(carta.transform, 62f, 92f, info.color);
-                x += anchoCarta + hueco;
-            }
-        }
+        static Sprite FiguraIngrediente(Ing info) =>
+            Nivel2.ImagenesFrascos.Figura(info.sprite) ?? Nivel3UI.Spr(info.sprite);
 
         void ConstruirMarcadores()
         {
@@ -1022,7 +942,7 @@ namespace FluxLab
             if (modo != 2)
             {
                 for (int i = 0; i < largo; i++)
-                    pergamino.MostrarGema(i, Nivel3UI.Spr(catalogo[receta[i]].sprite), catalogo[receta[i]].nombre, modo == 3);
+                    pergamino.MostrarGema(i, FiguraIngrediente(catalogo[receta[i]]), catalogo[receta[i]].nombre, modo == 3);
             }
 
             pergamino.Enrollar();
@@ -1057,7 +977,7 @@ namespace FluxLab
                 for (int i = 0; i < largo; i++)
                 {
                     pergamino.PonerTemporizador("Ingrediente " + (i + 1) + " de " + largo, -1f);
-                    pergamino.MostrarGema(i, Nivel3UI.Spr(catalogo[receta[i]].sprite), catalogo[receta[i]].nombre, false);
+                    pergamino.MostrarGema(i, FiguraIngrediente(catalogo[receta[i]]), catalogo[receta[i]].nombre, false);
                     Sonar("click", 0.5f);
                     float visible = 1.1f;
                     while (visible > 0f)
@@ -1187,7 +1107,7 @@ namespace FluxLab
             for (int i = 0; i < largo; i++)
             {
                 Ing ingrediente = catalogo[receta[i]];
-                pergamino.MostrarGema(i, Nivel3UI.Spr(ingrediente.sprite), ingrediente.nombre, false);
+                pergamino.MostrarGema(i, FiguraIngrediente(ingrediente), ingrediente.nombre, false);
             }
 
             yield return pergamino.Abrir();
@@ -1224,7 +1144,7 @@ namespace FluxLab
             }
 
             // Ingrediente correcto: entra al caldero y lo ilumina
-            gemasHuecos[colocados].sprite = Nivel3UI.Spr(info.sprite);
+            gemasHuecos[colocados].sprite = FiguraIngrediente(info);
             gemasHuecos[colocados].color = Color.white;
             gemasHuecos[colocados].enabled = true;
             StartCoroutine(Aparecer(gemasHuecos[colocados].rectTransform));
