@@ -2,6 +2,7 @@ using UnityEngine;
 
 namespace FluxLab
 {
+    // Mueve una burbuja decorativa y la recicla al llegar al borde superior del lienzo.
     public class BurbujaFlotante : MonoBehaviour
     {
         public float velocidad = 36f;

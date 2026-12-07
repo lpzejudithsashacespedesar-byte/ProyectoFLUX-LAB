@@ -1,6 +1,7 @@
 using System.Collections;
 using System.Collections.Generic;
 using UnityEngine;
+using Poder = FluxLab.LogrosJuego.Poder;
 using UnityEngine.EventSystems;
 using UnityEngine.SceneManagement;
 using UnityEngine.UI;
@@ -95,6 +96,11 @@ namespace FluxLab
         bool pausado;
         bool partidaEnCurso;
         bool memorizando;
+        bool tiempoLento;
+        bool mirandoOtraVez;
+        bool escudoArmado;
+        BarraPoderes poderes;
+        float PasoMemoria => Time.deltaTime * (tiempoLento ? 0.55f : 1f);
 
         // ---------------- Estadísticas de desempeño ----------------
         int rondasGanadas;
@@ -358,6 +364,8 @@ namespace FluxLab
             ConstruirMarcadores();
             ConstruirVidas();
             ConstruirMensajes();
+            poderes = new BarraPoderes(this, raiz, new Vector2(64f, -63f), 0.78f,
+                UsarPoder, new Vector2(0f, 114f), anclarIzquierda: true);
             ConstruirPausa();
             ConstruirConfirmacion();
             ConstruirAudio();
@@ -804,9 +812,9 @@ namespace FluxLab
         void AplicarAudio()
         {
             if (musica != null)
-                musica.volume = AjustesJuego.MusicaActiva ? 0.28f : 0f;
+                musica.volume = 0.28f * AjustesJuego.NivelMusica;
             if (burbujasSonido != null)
-                burbujasSonido.volume = AjustesJuego.EfectosActivos ? 0.12f : 0f;
+                burbujasSonido.volume = 0.12f * AjustesJuego.NivelEfectos;
             if (rayaAudio != null)
                 rayaAudio.SetActive(!AjustesJuego.MusicaActiva && !AjustesJuego.EfectosActivos);
         }
@@ -842,7 +850,7 @@ namespace FluxLab
                 return;
             var clip = Resources.Load<AudioClip>("FluxLab/Audio/" + nombre);
             if (clip != null)
-                sfx.PlayOneShot(clip, volumen);
+                sfx.PlayOneShot(clip, volumen * AjustesJuego.NivelEfectos);
         }
 
         // =====================================================================================
@@ -852,6 +860,7 @@ namespace FluxLab
         void Update()
         {
             AnimarVidas();
+            poderes.Animar(escudoArmado);
 
             if (!partidaEnCurso)
                 return;
@@ -883,6 +892,9 @@ namespace FluxLab
             AudioListener.pause = false;
         }
 
+        /// <summary>
+        /// Espera a que el jugador confirme la bienvenida y ejecuta las rondas hasta completar el nivel o agotar las vidas.
+        /// </summary>
         IEnumerator Partida()
         {
             yield return new WaitUntil(() => empezar);
@@ -890,6 +902,7 @@ namespace FluxLab
             yield return ConteoInicial();
 
             partidaEnCurso = true;
+            poderes.Mostrar();
             botonPausa.SetActive(true);
 
             for (int r = 1; r <= rondas; r++)
@@ -903,6 +916,7 @@ namespace FluxLab
             }
 
             partidaEnCurso = false;
+            poderes.Ocultar();
             botonPausa.SetActive(false);
             yield return Final();
         }
@@ -921,6 +935,9 @@ namespace FluxLab
             return ((ronda - 1) % 3) + 1;
         }
 
+        /// <summary>
+        /// Coordina los intentos de una receta. Una respuesta correcta da puntos y un fallo consume una vida antes de un posible reintento.
+        /// </summary>
         IEnumerator JugarRonda(int ronda)
         {
             SortearReceta();
@@ -971,8 +988,11 @@ namespace FluxLab
                 caldero.Explotar();
                 foreach (var lampara in lamparas)
                     lampara.Sacudir();
-                StartCoroutine(Fogonazo());
-                StartCoroutine(Sacudir(0.55f, 14f));
+                if (!AjustesJuego.ReducirImpactos)
+                {
+                    StartCoroutine(Fogonazo());
+                    StartCoroutine(Sacudir(0.55f, 14f));
+                }
                 magnus.Poner(Nivel3Magnus.Animo.SeEquivoca, 0.55f);
                 mishi.Maullar();
                 rachaConsActual = 0;
@@ -988,6 +1008,9 @@ namespace FluxLab
             }
         }
 
+        /// <summary>
+        /// Configura el pergamino según el modo de ronda y programa las distracciones mientras el jugador observa.
+        /// </summary>
         IEnumerator MostrarReceta(int ronda)
         {
             int modo = ModoDe(ronda);
@@ -1004,6 +1027,7 @@ namespace FluxLab
 
             pergamino.Enrollar();
             magnus.Poner(Nivel3Magnus.Animo.Observa, 0f);
+            tiempoLento = false;
             memorizando = true;
             yield return pergamino.Abrir();
 
@@ -1022,7 +1046,7 @@ namespace FluxLab
                 float restante = segundos;
                 while (restante > 0f)
                 {
-                    restante -= Time.deltaTime;
+                    restante -= PasoMemoria;
                     pergamino.PonerTemporizador("Recuerda: " + Mathf.Max(0f, restante).ToString("0.0", System.Globalization.CultureInfo.InvariantCulture) + "s",
                         Mathf.Clamp01(restante / segundos));
                     yield return null;
@@ -1035,7 +1059,12 @@ namespace FluxLab
                     pergamino.PonerTemporizador("Ingrediente " + (i + 1) + " de " + largo, -1f);
                     pergamino.MostrarGema(i, Nivel3UI.Spr(catalogo[receta[i]].sprite), catalogo[receta[i]].nombre, false);
                     Sonar("click", 0.5f);
-                    yield return new WaitForSeconds(1.1f);
+                    float visible = 1.1f;
+                    while (visible > 0f)
+                    {
+                        visible -= PasoMemoria;
+                        yield return null;
+                    }
                     pergamino.OcultarGema(i);
                     yield return new WaitForSeconds(0.35f);
                 }
@@ -1092,15 +1121,102 @@ namespace FluxLab
         // Lo que hace el jugador
         // =====================================================================================
 
+        // Valida las condiciones de la ayuda antes de gastarla. La misma barra se reutiliza en los otros niveles.
+        void UsarPoder(Poder poder)
+        {
+            if (!partidaEnCurso || pausado || confirmando || !poderes.Comprobar(poder, escudoArmado))
+                return;
+
+            if (poder == Poder.Lento)
+            {
+                if (!memorizando)
+                {
+                    poderes.Avisar("Actívalo mientras se muestra la receta");
+                    return;
+                }
+                if (poderes.Inventario.Gastar(poder))
+                {
+                    tiempoLento = true;
+                    poderes.Avisar("Tiempo lento activado");
+                    poderes.Refrescar(escudoArmado);
+                }
+                return;
+            }
+
+            if (!entradaAbierta || mirandoOtraVez)
+            {
+                poderes.Avisar("Úsalo cuando sea tu turno");
+                return;
+            }
+
+            if (poder == Poder.Deshacer && colocados == 0)
+            {
+                poderes.Avisar("Todavía no echaste ingredientes");
+                return;
+            }
+
+            if (!poderes.Inventario.Gastar(poder))
+                return;
+
+            switch (poder)
+            {
+                case Poder.Mirada:
+                    StartCoroutine(OtraMirada());
+                    break;
+                case Poder.Pista:
+                    poderes.Avisar("Siguiente ingrediente: " + catalogo[receta[colocados]].nombre);
+                    break;
+                case Poder.Deshacer:
+                    colocados--;
+                    gemasHuecos[colocados].enabled = false;
+                    poderes.Avisar("Quitaste el último ingrediente");
+                    break;
+                case Poder.Escudo:
+                    escudoArmado = true;
+                    poderes.Avisar("El escudo protege el próximo error");
+                    break;
+            }
+            poderes.Refrescar(escudoArmado);
+        }
+
+        // Vuelve a mostrar la receta completa y bloquea temporalmente la entrada de ingredientes.
+        IEnumerator OtraMirada()
+        {
+            mirandoOtraVez = true;
+            pergamino.PonerIndicacion("Otra mirada");
+            for (int i = 0; i < largo; i++)
+            {
+                Ing ingrediente = catalogo[receta[i]];
+                pergamino.MostrarGema(i, Nivel3UI.Spr(ingrediente.sprite), ingrediente.nombre, false);
+            }
+
+            yield return pergamino.Abrir();
+            yield return new WaitForSeconds(2.1f);
+            yield return pergamino.Cerrar();
+            pergamino.OcultarTodas();
+            mirandoOtraVez = false;
+        }
+
+        /// <summary>
+        /// Comprueba el ingrediente de la posición actual y actualiza la mezcla, el escudo o el resultado del intento.
+        /// </summary>
         void Elegir(IngredientKind tipo)
         {
-            if (!entradaAbierta || pausado)
+            if (!entradaAbierta || pausado || confirmando || mirandoOtraVez)
                 return;
 
             Ing info = catalogo[tipo];
 
             if (tipo != receta[colocados])
             {
+                if (escudoArmado)
+                {
+                    escudoArmado = false;
+                    poderes.Avisar("El escudo absorbió el error");
+                    poderes.Refrescar(false);
+                    return;
+                }
+
                 // Ingrediente equivocado: se acabó la mezcla
                 entradaAbierta = false;
                 resultado = Resultado.Fallo;
@@ -1134,7 +1250,7 @@ namespace FluxLab
 
         void Vaciar()
         {
-            if (!entradaAbierta || pausado || colocados == 0)
+            if (!entradaAbierta || pausado || confirmando || mirandoOtraVez || colocados == 0)
                 return;
 
             colocados = 0;
@@ -1316,24 +1432,29 @@ namespace FluxLab
             Destroy(panelBienvenida);
         }
 
+        /// <summary>
+        /// Calcula las estrellas, guarda el puntaje y comprueba si corresponde habilitar el siguiente nivel.
+        /// </summary>
         IEnumerator Final()
         {
             bool sinVidas = vidasRestantes <= 0;
             int estrellas = sinVidas ? 0 : (fallosTotales == 0 ? 3 : fallosTotales <= 2 ? 2 : 1);
             AjustesJuego.RegistrarPuntaje(puntos, rondas);
 
+            int logrosAntes = LogrosJuego.Mascara();
             bool desbloqueo = false;
-            if (!sinVidas && AjustesJuego.NivelSeleccionado >= AjustesJuego.NivelAlcanzado && AjustesJuego.NivelAlcanzado < 5)
+            if (!sinVidas && AjustesJuego.NivelAlcanzado == Nivel)
             {
                 AjustesJuego.AvanzarNivel();
                 desbloqueo = true;
             }
 
             yield return new WaitForSeconds(0.4f);
-            yield return Resultados(estrellas, desbloqueo, sinVidas);
+            string premios = LogrosJuego.NombresNuevos(logrosAntes, LogrosJuego.Mascara());
+            yield return Resultados(estrellas, desbloqueo, sinVidas, premios);
         }
 
-        IEnumerator Resultados(int estrellas, bool desbloqueo, bool sinVidas = false)
+        IEnumerator Resultados(int estrellas, bool desbloqueo, bool sinVidas, string premios)
         {
             // ── Fondo ──────────────────────────────────────────────────────────
             var panelRaiz = new GameObject("Resultados", typeof(RectTransform));
@@ -1462,14 +1583,20 @@ namespace FluxLab
                 txVal.fontStyle = FontStyle.Bold;
             }
 
-            // ── Desbloqueo ────────────────────────────────────────────────────
+            if (premios.Length > 0)
+            {
+                var placaPremios = Nivel3UI.Placa(panelRaiz.transform, "placa_ronda",
+                    new Vector2(-590f, -250f), new Vector2(480f, 76f));
+                Nivel3UI.Texto(placaPremios.transform, "Desbloqueaste " + premios + ".", 26,
+                    Nivel3UI.Hex("#ffd86b"), Vector2.zero, new Vector2(450f, 62f));
+            }
+
             if (desbloqueo && !sinVidas)
             {
-                var bannerDes = Nivel3UI.Placa(panelRaiz.transform, "placa_ronda",
-                    new Vector2(0f, -155f), new Vector2(620f, 72f));
-                bannerDes.rectTransform.localScale = Vector3.zero;
-                var txDes = Nivel3UI.Texto(bannerDes.transform, "¡Desbloqueado: " + NivelesTaller.De(Nivel + 1).nombre + "!", 32,
-                    Nivel3UI.Hex("#ffd86b"), Vector2.zero, new Vector2(580f, 60f));
+                var placaNivel = Nivel3UI.Placa(panelRaiz.transform, "placa_ronda",
+                    new Vector2(590f, -250f), new Vector2(480f, 76f));
+                Nivel3UI.Texto(placaNivel.transform, "¡Desbloqueado: " + NivelesTaller.De(Nivel + 1).nombre + "!", 26,
+                    Nivel3UI.Hex("#ffd86b"), Vector2.zero, new Vector2(450f, 62f));
             }
 
             // ── Magnus 3D ─────────────────────────────────────────────────────

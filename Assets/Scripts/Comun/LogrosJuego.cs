@@ -2,20 +2,9 @@ using UnityEngine;
 
 namespace FluxLab
 {
-    /// <summary>
-    /// Recompensas del laboratorio. Cada logro abre una habilidad para la mesa,
-    /// al estilo de un refuerzo: se desbloquea jugando y se gasta una vez por visita.
-    /// </summary>
+    // Define en qué taller se obtiene cada poder, qué hace y con cuántas cargas empieza.
     public static class LogrosJuego
     {
-        const string PremioVistazoKey = "flux.premio.vistazo2";
-        public static bool TieneVistazoDoble => PlayerPrefs.GetInt(PremioVistazoKey, 0) == 1;
-
-        public static void GanarVistazoDoble()
-        {
-            PlayerPrefs.SetInt(PremioVistazoKey, 1);
-            PlayerPrefs.Save();
-        }
         public enum Poder
         {
             Mirada,
@@ -31,6 +20,9 @@ namespace FluxLab
             public string nombre;
             public string premio;
             public string como;
+            public string recompensa;
+            public int nivelMinimo;
+            public int cargasIniciales;
         }
 
         public static readonly Definicion[] Todos =
@@ -40,53 +32,62 @@ namespace FluxLab
                 poder = Poder.Mirada,
                 nombre = "Primera chispa",
                 premio = "Otra mirada: la receta vuelve a mostrarse un momento.",
-                como = "Acierta 1 poción."
+                como = "Completa el nivel 1.",
+                recompensa = "Vistazo x2",
+                nivelMinimo = 2,
+                cargasIniciales = 2
             },
             new Definicion
             {
                 poder = Poder.Lento,
                 nombre = "Paciencia",
                 premio = "Tiempo lento: la receta se queda más tiempo en el pergamino.",
-                como = "Acierta 3 pociones."
+                como = "Completa el nivel 1.",
+                recompensa = "Tiempo lento",
+                nivelMinimo = 2,
+                cargasIniciales = 1
             },
             new Definicion
             {
                 poder = Poder.Pista,
                 nombre = "Ojo de búho",
-                premio = "Una pista: se enciende un ingrediente que faltaba recordar.",
-                como = "Acierta 5 pociones."
+                premio = "Pista: revela cuál es el siguiente ingrediente.",
+                como = "Completa el nivel 2.",
+                recompensa = "Pista",
+                nivelMinimo = 3,
+                cargasIniciales = 1
             },
             new Definicion
             {
                 poder = Poder.Deshacer,
                 nombre = "Mano firme",
                 premio = "Deshacer: quita el último ingrediente que echaste.",
-                como = "Acierta 8 pociones o abre el segundo taller."
+                como = "Completa el nivel 3.",
+                recompensa = "Deshacer",
+                nivelMinimo = 4,
+                cargasIniciales = 1
             },
             new Definicion
             {
                 poder = Poder.Escudo,
                 nombre = "Escudo del caldero",
                 premio = "Escudo: el primer error de la mezcla no cuenta.",
-                como = "Acierta 12 pociones o abre el tercer taller."
+                como = "Completa el nivel 4.",
+                recompensa = "Escudo",
+                nivelMinimo = 5,
+                cargasIniciales = 1
             }
         };
 
+        /// <summary>
+        /// Indica si el nivel más alto alcanzado cumple el requisito del poder.
+        /// </summary>
         public static bool Desbloqueado(Poder poder)
         {
-            int pociones = AjustesJuego.PocionesHechas;
-            int nivel = AjustesJuego.NivelAlcanzado;
-            switch (poder)
-            {
-                case Poder.Mirada: return pociones >= 1;
-                case Poder.Lento: return pociones >= 3;
-                case Poder.Pista: return pociones >= 5;
-                case Poder.Deshacer: return pociones >= 8 || nivel >= 2;
-                case Poder.Escudo: return pociones >= 12 || nivel >= 3;
-                default: return false;
-            }
+            return AjustesJuego.NivelAlcanzado >= Todos[(int)poder].nivelMinimo;
         }
 
+        // Cada bit representa un poder abierto. Comparar dos máscaras detecta los premios nuevos.
         public static int Mascara()
         {
             int bits = 0;
@@ -99,6 +100,9 @@ namespace FluxLab
             return bits;
         }
 
+        /// <summary>
+        /// Compara los poderes abiertos antes y después del nivel y devuelve los nombres de las recompensas nuevas.
+        /// </summary>
         public static string NombresNuevos(int antes, int despues)
         {
             string texto = "";
@@ -108,66 +112,65 @@ namespace FluxLab
                 if ((antes & bit) != 0 || (despues & bit) == 0)
                     continue;
                 if (texto.Length > 0)
-                    texto += "\n";
-                texto += "Nuevo logro: " + Todos[i].nombre;
+                    texto += " y ";
+                texto += Todos[i].recompensa;
             }
 
             return texto;
         }
 
-        /// <summary>
-        /// Usos que trae la visita. El primer taller da uno de cada habilidad.
-        /// Los demás traen una cantidad fija.
-        /// </summary>
-        public static int UsosAlEntrar(Poder poder)
+        // El valor inicial se deduce del progreso, también para partidas guardadas antes
+        // de este cambio. Una vez gastado, el saldo guardado (incluido cero) prevalece.
+        public sealed class Inventario
         {
-            int nivel = Mathf.Clamp(AjustesJuego.NivelSeleccionado, 1, 5);
-            if (poder == Poder.Mirada && TieneVistazoDoble)
-                return nivel >= 4 ? 3 : 2;
-            if (nivel <= 1)
-                return 1;
+            // Las cargas de práctica viven en memoria. Las cargas ganadas se guardan entre sesiones.
+            readonly int[] practica;
 
-            int[,] usos =
+            public Inventario(bool esPractica)
             {
-                { 2, 1, 1, 1, 1 },
-                { 2, 2, 1, 2, 1 },
-                { 3, 2, 2, 2, 1 },
-                { 3, 2, 2, 2, 2 }
-            };
-            return usos[nivel - 2, (int)poder];
-        }
-
-        public static void PrepararVisita()
-        {
-            for (int i = 0; i < Todos.Length; i++)
-            {
-                Poder poder = Todos[i].poder;
-                int usos = Desbloqueado(poder) ? UsosAlEntrar(poder) : 0;
-                PlayerPrefs.SetInt(Clave(poder), usos);
+                if (esPractica)
+                    practica = new[] { 2, 1, 1, 1, 1 };
             }
 
-            PlayerPrefs.Save();
-        }
+            public bool Disponible(Poder poder) => practica != null || Desbloqueado(poder);
 
-        public static int Cargas(Poder poder)
-        {
-            if (!Desbloqueado(poder))
-                return 0;
-            return PlayerPrefs.GetInt(Clave(poder), 0);
-        }
+            /// <summary>
+            /// Consulta el saldo de práctica o el saldo guardado. Un poder bloqueado tiene cero cargas.
+            /// </summary>
+            public int Cargas(Poder poder)
+            {
+                int indice = (int)poder;
+                if (practica != null)
+                    return practica[indice];
 
-        public static bool Gastar(Poder poder)
-        {
-            if (Cargas(poder) <= 0)
-                return false;
-            PlayerPrefs.SetInt(Clave(poder), Cargas(poder) - 1);
-            PlayerPrefs.Save();
-            return true;
-        }
+                return Desbloqueado(poder)
+                    ? PlayerPrefs.GetInt(Clave(poder), Todos[indice].cargasIniciales)
+                    : 0;
+            }
 
-        static string Clave(Poder poder)
-        {
-            return "flux.carga." + (int)poder;
+            /// <summary>
+            /// Descuenta una carga si hay saldo. Guarda el resultado cuando la carga pertenece al inventario de progreso.
+            /// </summary>
+            public bool Gastar(Poder poder)
+            {
+                int restantes = Cargas(poder);
+                if (restantes <= 0)
+                    return false;
+
+                if (practica != null)
+                {
+                    practica[(int)poder] = restantes - 1;
+                }
+                else
+                {
+                    PlayerPrefs.SetInt(Clave(poder), restantes - 1);
+                    PlayerPrefs.Save();
+                }
+
+                return true;
+            }
+
+            static string Clave(Poder poder) => "flux.inventario." + poder;
         }
     }
 }

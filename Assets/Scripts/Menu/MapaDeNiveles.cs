@@ -95,6 +95,7 @@ namespace FluxLab
                 Volver();
         }
 
+        // Acumula la longitud de los tramos para animar el recorrido usando su distancia.
         void MedirCamino()
         {
             tramo[0] = 0f;
@@ -525,6 +526,9 @@ namespace FluxLab
             }
         }
 
+        /// <summary>
+        /// Registra el taller elegido y carga su escena en Unity.
+        /// </summary>
         void Entrar()
         {
             if (elegido + 1 > AjustesJuego.NivelAlcanzado)
@@ -555,7 +559,7 @@ namespace FluxLab
                 fuente.clip = clip;
                 fuente.loop = true;
                 fuente.playOnAwake = false;
-                fuente.volume = AjustesJuego.MusicaActiva ? 0.42f : 0f;
+                fuente.volume = 0.42f * AjustesJuego.NivelMusica;
                 fuente.Play();
             }
 
@@ -565,7 +569,7 @@ namespace FluxLab
             sfx = gameObject.AddComponent<AudioSource>();
             sfx.clip = click;
             sfx.playOnAwake = false;
-            sfx.volume = 0.55f;
+            sfx.volume = 0.55f * AjustesJuego.NivelEfectos;
         }
 
         RawImage ImagenRaw(Transform padre, string nombre, Texture2D textura, Vector2 posicion, Vector2 tamano)

@@ -2,10 +2,97 @@ using UnityEngine;
 
 namespace FluxLab
 {
+    // Centraliza preferencias, apariencia y progreso local mediante PlayerPrefs.
     public static class AjustesJuego
     {
         const string MusicaKey = "flux.musica";
         const string EfectosKey = "flux.efectos";
+        const string VolumenGeneralKey = "flux.volumen.general";
+        const string VolumenMusicaKey = "flux.volumen.musica";
+        const string VolumenEfectosKey = "flux.volumen.efectos";
+        const string PantallaCompletaKey = "flux.pantallaCompleta";
+        const string ReducirImpactosKey = "flux.reducirImpactos";
+
+        public static float VolumenGeneral
+        {
+            get => LeerVolumen(VolumenGeneralKey);
+            set
+            {
+                GuardarVolumen(VolumenGeneralKey, value);
+                AudioListener.volume = VolumenGeneral;
+            }
+        }
+
+        public static float VolumenMusica
+        {
+            get => LeerVolumen(VolumenMusicaKey);
+            set => GuardarVolumen(VolumenMusicaKey, value);
+        }
+
+        public static float VolumenEfectos
+        {
+            get => LeerVolumen(VolumenEfectosKey);
+            set => GuardarVolumen(VolumenEfectosKey, value);
+        }
+
+        // El interruptor silencia el canal y conserva el volumen elegido en el deslizador.
+        public static float NivelMusica => MusicaActiva ? VolumenMusica : 0f;
+        public static float NivelEfectos => EfectosActivos ? VolumenEfectos : 0f;
+
+        public static bool PantallaCompleta
+        {
+            get => PlayerPrefs.GetInt(PantallaCompletaKey, Screen.fullScreen ? 1 : 0) == 1;
+            set
+            {
+                PlayerPrefs.SetInt(PantallaCompletaKey, value ? 1 : 0);
+                PlayerPrefs.Save();
+                AplicarPantalla();
+            }
+        }
+
+        public static bool ReducirImpactos
+        {
+            get => PlayerPrefs.GetInt(ReducirImpactosKey, 0) == 1;
+            set
+            {
+                PlayerPrefs.SetInt(ReducirImpactosKey, value ? 1 : 0);
+                PlayerPrefs.Save();
+            }
+        }
+
+        /// <summary>
+        /// Recupera el volumen general y el modo de pantalla guardados antes de cargar la primera escena.
+        /// </summary>
+        [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.BeforeSceneLoad)]
+        static void AplicarPreferencias()
+        {
+            AudioListener.volume = VolumenGeneral;
+            if (PlayerPrefs.HasKey(PantallaCompletaKey))
+                AplicarPantalla();
+        }
+
+        static void AplicarPantalla()
+        {
+            if (!Application.isEditor)
+                Screen.fullScreenMode = PantallaCompleta ? FullScreenMode.FullScreenWindow : FullScreenMode.Windowed;
+        }
+
+        static float LeerVolumen(string clave) => Mathf.Clamp01(PlayerPrefs.GetFloat(clave, 1f));
+
+        static void GuardarVolumen(string clave, float valor)
+        {
+            PlayerPrefs.SetFloat(clave, Mathf.Clamp01(valor));
+            PlayerPrefs.Save();
+        }
+
+        // Restablece audio y pantalla sin tocar el nivel alcanzado, el puntaje ni la apariencia.
+        public static void RestablecerPreferencias()
+        {
+            VolumenGeneral = VolumenMusica = VolumenEfectos = 1f;
+            MusicaActiva = EfectosActivos = true;
+            ReducirImpactos = false;
+            PantallaCompleta = true;
+        }
         const string PuntosKey = "flux.puntos";
         const string PocionesKey = "flux.pociones";
         const string PeloKey = "flux.pelo";
@@ -73,6 +160,7 @@ namespace FluxLab
 
         public static int NivelAlcanzado => Mathf.Clamp(PlayerPrefs.GetInt(NivelKey, 1), 1, 5);
 
+        // Indica el taller elegido para esta sesión. NivelAlcanzado guarda hasta dónde se puede entrar.
         public static int NivelSeleccionado = 1;
 
         public static string NombreAprendiz
@@ -105,11 +193,17 @@ namespace FluxLab
 
         public static string Articulo => EsAprendiza ? "la" : "el";
 
+        /// <summary>
+        /// Limita el taller seleccionado al rango de niveles desbloqueados.
+        /// </summary>
         public static void ElegirNivel(int nivel)
         {
             NivelSeleccionado = Mathf.Clamp(nivel, 1, NivelAlcanzado);
         }
 
+        /// <summary>
+        /// Desbloquea el taller siguiente y guarda el cambio localmente. El avance termina en el nivel 5.
+        /// </summary>
         public static void AvanzarNivel()
         {
             if (NivelAlcanzado >= 5)
@@ -123,6 +217,9 @@ namespace FluxLab
             PlayerPrefs.Save();
         }
 
+        /// <summary>
+        /// Conserva el mejor puntaje y suma las pociones acertadas al total acumulado.
+        /// </summary>
         public static void RegistrarPuntaje(int puntos, int aciertos)
         {
             if (puntos > MejorPuntaje)

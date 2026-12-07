@@ -120,7 +120,7 @@ namespace FluxLab
         public void Sonar(AudioClip clip, float volumen)
         {
             if (clip != null && AjustesJuego.EfectosActivos)
-                fuente.PlayOneShot(clip, volumen);
+                fuente.PlayOneShot(clip, volumen * AjustesJuego.NivelEfectos);
         }
     }
 }

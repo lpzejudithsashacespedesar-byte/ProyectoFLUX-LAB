@@ -284,7 +284,7 @@ namespace FluxLab
 
             // Si el jugador apaga el sonido mientras ronronea, se calla al instante.
             if (voz != null && voz.loop)
-                voz.volume = AjustesJuego.EfectosActivos ? volumenRonroneo : 0f;
+                voz.volume = volumenRonroneo * AjustesJuego.NivelEfectos;
 
             reloj += Time.deltaTime;
             float avance = duracion <= 0.01f ? 1f : Mathf.Clamp01(reloj / duracion);
@@ -632,13 +632,14 @@ namespace FluxLab
                 {
                     voz.clip = ronroneo;
                     voz.loop = true;
-                    voz.volume = volumenRonroneo;
+                    voz.volume = volumenRonroneo * AjustesJuego.NivelEfectos;
                     voz.Play();
                 }
                 else if (voz.loop)
                 {
                     voz.loop = false;
                     voz.Stop();
+                    voz.volume = 1f;
                 }
             }
         }
@@ -650,7 +651,7 @@ namespace FluxLab
             float segundos = clip != null ? Mathf.Clamp(clip.length, 0.8f, 2f) : 1f;
             Cambiar(Estado.Maulla, segundos);
             if (clip != null && AjustesJuego.EfectosActivos)
-                voz.PlayOneShot(clip, 0.7f);
+                voz.PlayOneShot(clip, 0.7f * AjustesJuego.NivelEfectos);
         }
 
         /// <summary>Para que el juego pueda hacerla saltar (por ejemplo al acertar).</summary>
@@ -711,7 +712,7 @@ namespace FluxLab
             impulsoBola = 120f;
 
             if (hechizo != null && AjustesJuego.EfectosActivos)
-                voz.PlayOneShot(hechizo, volumenHechizo);
+                voz.PlayOneShot(hechizo, volumenHechizo * AjustesJuego.NivelEfectos);
         }
 
         // ---- Utilidades ----

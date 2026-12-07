@@ -127,6 +127,16 @@ namespace FluxLab.Nivel2
             mezclando = 0f;
         }
 
+        public void RetirarDesde(int indice)
+        {
+            if (indice >= mezcla.Count)
+                return;
+
+            mezcla.RemoveRange(indice, mezcla.Count - indice);
+            objetivo = mezcla.Count > 0 ? Color.Lerp(Base, Promedio(), 0.9f) : Base;
+            tinteRemolino = objetivo;
+        }
+
         public void Vaciar()
         {
             mezcla.Clear();

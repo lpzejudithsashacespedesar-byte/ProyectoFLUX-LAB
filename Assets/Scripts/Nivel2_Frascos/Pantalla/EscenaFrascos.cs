@@ -49,6 +49,8 @@ namespace FluxLab.Nivel2
             public bool nuevoRecord;
         }
 
+        public BarraPoderes Poderes { get; private set; }
+
         readonly MonoBehaviour host;
         readonly Dictionary<IngredientKind, Ing> catalogo = new Dictionary<IngredientKind, Ing>();
         readonly Dictionary<IngredientKind, RectTransform> cartas = new Dictionary<IngredientKind, RectTransform>();
@@ -193,6 +195,7 @@ namespace FluxLab.Nivel2
         public struct Acciones
         {
             public System.Action<IngredientKind> elegir;
+            public System.Action<LogrosJuego.Poder> usarPoder;
             public System.Action vaciar;
             public System.Action pausar;
             public System.Action continuar;
@@ -226,6 +229,8 @@ namespace FluxLab.Nivel2
             ConstruirVidas(raiz, config.vidas);
             ConstruirAvisoEspejo(raiz);
             ConstruirCapaEfectos(raiz);
+            Poderes = new BarraPoderes(host, raiz, new Vector2(64f, -39f), 0.79f,
+                acciones.usarPoder, new Vector2(0f, 65f), anclarIzquierda: true);
             Caldero.Construir(this, config, efectos);
             ConstruirResultado(raiz, acciones.irAlMenu, acciones.reintentar, acciones.siguiente, acciones.irAlMapa);
             ConstruirBienvenida(raiz, config);
@@ -285,6 +290,7 @@ namespace FluxLab.Nivel2
             if (rtMagnus != null && smrMagnus != null)
             {
                 AplicarColores3D(smrMagnus);
+                CosmeticosMagnus.AplicarGuardados(smrMagnus);
                 animadorMagnus3D = smrMagnus.GetComponentInParent<Animator>(true);
 
                 var goMagnus = new GameObject("Magnus3D", typeof(RectTransform), typeof(CanvasRenderer), typeof(RawImage));
@@ -851,8 +857,8 @@ namespace FluxLab.Nivel2
         {
             sfx = host.gameObject.AddComponent<AudioSource>();
             sfx.playOnAwake = false;
-            musica = Bucle("FluxLab/Audio/ambiente", AjustesJuego.MusicaActiva ? VolumenMusica : 0f);
-            burbujeo = Bucle("FluxLab/Audio/burbujas", AjustesJuego.EfectosActivos ? VolumenBurbujeo : 0f);
+            musica = Bucle("FluxLab/Audio/ambiente", VolumenMusica * AjustesJuego.NivelMusica);
+            burbujeo = Bucle("FluxLab/Audio/burbujas", VolumenBurbujeo * AjustesJuego.NivelEfectos);
         }
 
         // ───────────────────────── Receta y caldero ─────────────────────────
@@ -1254,7 +1260,7 @@ namespace FluxLab.Nivel2
                 return;
             var clip = Resources.Load<AudioClip>(ruta);
             if (clip != null)
-                sfx.PlayOneShot(clip, volumen);
+                sfx.PlayOneShot(clip, volumen * AjustesJuego.NivelEfectos);
         }
 
         AudioSource Bucle(string ruta, float volumen)
@@ -1298,9 +1304,9 @@ namespace FluxLab.Nivel2
         void RefrescarAudio()
         {
             if (musica != null)
-                musica.volume = AjustesJuego.MusicaActiva ? VolumenMusica : 0f;
+                musica.volume = VolumenMusica * AjustesJuego.NivelMusica;
             if (burbujeo != null)
-                burbujeo.volume = AjustesJuego.EfectosActivos ? VolumenBurbujeo : 0f;
+                burbujeo.volume = VolumenBurbujeo * AjustesJuego.NivelEfectos;
             foreach (Image icono in iconosMusica)
                 PintarIconoAudio(icono, AjustesJuego.MusicaActiva);
             foreach (Image icono in iconosSonido)

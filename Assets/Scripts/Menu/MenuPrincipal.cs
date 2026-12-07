@@ -26,6 +26,16 @@ namespace FluxLab
         RawImage iconoSonido;
         RawImage iconoMusica;
         GameObject panelOpciones;
+        Slider volumenGeneral;
+        Slider volumenMusica;
+        Slider volumenEfectos;
+        Text porcentajeGeneral;
+        Text porcentajeMusica;
+        Text porcentajeEfectos;
+        Text estadoMusica;
+        Text estadoEfectos;
+        Text estadoPantalla;
+        Text estadoImpactos;
         GameObject panelLogros;
         PanelDeLogros libroLogros;
         RectTransform letreroTitulo;
@@ -208,14 +218,15 @@ namespace FluxLab
 
         void ConstruirPaneles(Transform raiz)
         {
-            panelOpciones = CrearPanel(raiz, "PanelOpciones", "Opciones", "La música y los efectos se guardan en este equipo.", CerrarPaneles);
-            panelLogros = CrearPanel(raiz, "PanelLogros", "Logros", "", CerrarPaneles);
+            panelOpciones = CrearPanel(raiz, "PanelOpciones", "Opciones", new Vector2(960f, 710f), out Transform tarjeta);
+            ConstruirAjustes(tarjeta);
+            panelLogros = CrearPanel(raiz, "PanelLogros", "Logros", new Vector2(820f, 480f), out _);
             panelOpciones.SetActive(false);
             panelLogros.SetActive(false);
             libroLogros = PanelDeLogros.Crear(raiz);
         }
 
-        GameObject CrearPanel(Transform padre, string nombre, string titulo, string cuerpo, UnityEngine.Events.UnityAction cerrar)
+        GameObject CrearPanel(Transform padre, string nombre, string titulo, Vector2 tamano, out Transform contenido)
         {
             var raiz = new GameObject(nombre, typeof(RectTransform));
             raiz.transform.SetParent(padre, false);
@@ -228,23 +239,132 @@ namespace FluxLab
             veloImagen.raycastTarget = true;
             Estirar(velo.GetComponent<RectTransform>());
 
-            var tarjeta = Nivel3UI.Panel(raiz.transform, "Tarjeta", new Vector2(0f, -40f), new Vector2(820f, 480f));
+            var tarjeta = Nivel3UI.Panel(raiz.transform, "Tarjeta", new Vector2(0f, -30f), tamano);
+            contenido = tarjeta.transform;
             var sombra = tarjeta.gameObject.AddComponent<Shadow>();
             sombra.effectColor = new Color(0f, 0f, 0f, 0.4f);
             sombra.effectDistance = new Vector2(0f, -12f);
 
-            var placa = Nivel3UI.Placa(tarjeta.transform, "placa_titulo", new Vector2(0f, 176f), new Vector2(420f, 120f));
+            var placa = Nivel3UI.Placa(tarjeta.transform, "placa_titulo", new Vector2(0f, tamano.y * 0.5f - 62f), new Vector2(420f, 120f));
             Nivel3UI.Texto(placa.transform, titulo, 40, Hex("#f6efe2"), Vector2.zero, new Vector2(320f, 70f), TextAnchor.MiddleCenter, true);
 
-            if (!string.IsNullOrEmpty(cuerpo))
-            {
-                var cuerpoTexto = Texto(tarjeta.transform, cuerpo, 28, Hex("#5a3b24"), FontStyle.Normal);
-                cuerpoTexto.rectTransform.anchoredPosition = new Vector2(0f, 30f);
-                cuerpoTexto.rectTransform.sizeDelta = new Vector2(640f, 120f);
-            }
 
-            BotonMadera(tarjeta.transform, "Cerrar", new Vector2(0f, -160f), new Vector2(300f, 78f), 28, cerrar);
+            BotonMadera(tarjeta.transform, "Cerrar", new Vector2(155f, 78f - tamano.y * 0.5f),
+                new Vector2(264f, 76f), 29, CerrarPaneles);
             return raiz;
+        }
+
+        // Los controles actualizan las preferencias guardadas. Los cambios de audio se aplican desde el menú.
+        void ConstruirAjustes(Transform tarjeta)
+        {
+            EtiquetaAjuste(tarjeta, "Sonido", 200f, 33);
+            volumenGeneral = CrearVolumen(tarjeta, "Volumen general", 137f, out porcentajeGeneral, valor =>
+            {
+                AjustesJuego.VolumenGeneral = valor;
+                RefrescarAjustes();
+            });
+            volumenMusica = CrearVolumen(tarjeta, "Música", 67f, out porcentajeMusica, valor =>
+            {
+                AjustesJuego.VolumenMusica = valor;
+                AplicarAudioMenu();
+            });
+            volumenEfectos = CrearVolumen(tarjeta, "Efectos", -3f, out porcentajeEfectos, valor =>
+            {
+                AjustesJuego.VolumenEfectos = valor;
+                AplicarAudioMenu();
+            });
+
+            estadoMusica = CrearInterruptor(tarjeta, "Música", new Vector2(310f, 67f), AlternarMusica);
+            estadoEfectos = CrearInterruptor(tarjeta, "Efectos", new Vector2(310f, -3f), AlternarSonido);
+
+            EtiquetaAjuste(tarjeta, "Pantalla", -72f, 33);
+            EtiquetaAjuste(tarjeta, "Modo de pantalla", -126f);
+            estadoPantalla = CrearInterruptor(tarjeta, "Modo de pantalla", new Vector2(284f, -126f), () =>
+            {
+                AjustesJuego.PantallaCompleta = !AjustesJuego.PantallaCompleta;
+                RefrescarAjustes();
+            }, 242f);
+            if (Application.isEditor)
+                estadoPantalla.GetComponentInParent<Button>().interactable = false;
+
+            EtiquetaAjuste(tarjeta, "Reducir fogonazos y sacudidas", -199f);
+            estadoImpactos = CrearInterruptor(tarjeta, "Reducir fogonazos y sacudidas", new Vector2(310f, -199f), () =>
+            {
+                AjustesJuego.ReducirImpactos = !AjustesJuego.ReducirImpactos;
+                RefrescarAjustes();
+            });
+
+            BotonMadera(tarjeta, "Restablecer ajustes", new Vector2(-155f, -277f), new Vector2(285f, 76f), 26, () =>
+            {
+                AjustesJuego.RestablecerPreferencias();
+                AplicarAudioMenu();
+            });
+        }
+
+        Text EtiquetaAjuste(Transform padre, string nombre, float y, int letra = 25)
+        {
+            var texto = Texto(padre, nombre, letra, Hex("#50301d"), FontStyle.Bold);
+            texto.alignment = TextAnchor.MiddleLeft;
+            texto.rectTransform.sizeDelta = new Vector2(430f, 44f);
+            texto.rectTransform.anchoredPosition = new Vector2(-169f, y);
+            return texto;
+        }
+
+        Text CrearInterruptor(Transform padre, string nombre, Vector2 posicion, UnityEngine.Events.UnityAction accion, float ancho = 168f)
+        {
+            var imagen = BotonMadera(padre, "", posicion, new Vector2(ancho, 55f), 23, accion);
+            imagen.name = nombre;
+            return imagen.GetComponentInChildren<Text>();
+        }
+
+        Slider CrearVolumen(Transform padre, string nombre, float y, out Text porcentaje, System.Action<float> cambiar)
+        {
+            EtiquetaAjuste(padre, nombre, y);
+            var rect = Nivel3UI.Vacio(padre, "Volumen " + nombre, new Vector2(7f, y), new Vector2(270f, 44f));
+            var area = rect.gameObject.AddComponent<Image>();
+            area.color = Color.clear;
+            var pista = Nivel3UI.Imagen(rect, "Pista", Nivel3UI.Solido(), Vector2.zero, new Vector2(270f, 13f));
+            pista.color = Hex("#694226");
+            var relleno = Nivel3UI.Imagen(pista.transform, "Nivel", Nivel3UI.Solido(), Vector2.zero, Vector2.zero);
+            Nivel3UI.Estirar(relleno.rectTransform);
+            relleno.color = Hex("#c97326");
+            var borde = Nivel3UI.Imagen(rect, "Control", Nivel3UI.SpriteUI("boton_cuadrado"), Vector2.zero, new Vector2(35f, 36f), true);
+            var centro = Nivel3UI.Imagen(borde.transform, "Luz", Nivel3UI.LuzSuave(), Vector2.zero, new Vector2(21f, 22f));
+            centro.color = Hex("#ffd483");
+
+            var slider = rect.gameObject.AddComponent<Slider>();
+            slider.maxValue = 100f;
+            slider.wholeNumbers = true;
+            slider.fillRect = relleno.rectTransform;
+            slider.handleRect = borde.rectTransform;
+            slider.targetGraphic = borde;
+            // El control muestra porcentajes. El volumen se guarda en la escala de 0 a 1.
+            slider.onValueChanged.AddListener(valor => cambiar(valor / 100f));
+
+            porcentaje = Texto(padre, "", 24, Hex("#50301d"), FontStyle.Bold);
+            porcentaje.rectTransform.anchoredPosition = new Vector2(189f, y);
+            porcentaje.rectTransform.sizeDelta = new Vector2(72f, 44f);
+            return slider;
+        }
+
+        void RefrescarAjustes()
+        {
+            PintarVolumen(volumenGeneral, porcentajeGeneral, AjustesJuego.VolumenGeneral);
+            PintarVolumen(volumenMusica, porcentajeMusica, AjustesJuego.VolumenMusica);
+            PintarVolumen(volumenEfectos, porcentajeEfectos, AjustesJuego.VolumenEfectos);
+            estadoMusica.text = AjustesJuego.MusicaActiva ? "Activada" : "Silenciada";
+            estadoEfectos.text = AjustesJuego.EfectosActivos ? "Activados" : "Silenciados";
+            estadoPantalla.text = Application.isEditor ? "Solo en escritorio"
+                : AjustesJuego.PantallaCompleta ? "Pantalla completa" : "Ventana";
+            estadoImpactos.text = AjustesJuego.ReducirImpactos ? "Sí" : "No";
+        }
+
+        static void PintarVolumen(Slider slider, Text porcentaje, float volumen)
+        {
+            int valor = Mathf.RoundToInt(volumen * 100f);
+            // Actualiza el indicador sin disparar otra vez el evento que modifica el volumen.
+            slider.SetValueWithoutNotify(valor);
+            porcentaje.text = valor + "%";
         }
 
         Image PlacaMadera(Transform padre, string nombre, Vector2 posicion, Vector2 tamano)
@@ -343,7 +463,7 @@ namespace FluxLab
             musica.clip = clip;
             musica.loop = true;
             musica.playOnAwake = false;
-            musica.volume = AjustesJuego.MusicaActiva ? 0.42f : 0f;
+            musica.volume = 0.42f * AjustesJuego.NivelMusica;
             musica.Play();
         }
 
@@ -631,6 +751,7 @@ namespace FluxLab
         void AbrirOpciones()
         {
             CerrarPaneles();
+            RefrescarAjustes();
             panelOpciones.SetActive(true);
         }
 
@@ -654,17 +775,23 @@ namespace FluxLab
         void AlternarSonido()
         {
             AjustesJuego.EfectosActivos = !AjustesJuego.EfectosActivos;
-            RefrescarIconos();
+            AplicarAudioMenu();
             Sonar("click");
         }
 
         void AlternarMusica()
         {
             AjustesJuego.MusicaActiva = !AjustesJuego.MusicaActiva;
-            if (musica != null)
-                musica.volume = AjustesJuego.MusicaActiva ? 0.42f : 0f;
-            RefrescarIconos();
+            AplicarAudioMenu();
             Sonar("click");
+        }
+
+        void AplicarAudioMenu()
+        {
+            if (musica != null)
+                musica.volume = 0.42f * AjustesJuego.NivelMusica;
+            RefrescarIconos();
+            RefrescarAjustes();
         }
 
         void RefrescarIconos()
@@ -690,7 +817,7 @@ namespace FluxLab
                 return;
             var audio = Resources.Load<AudioClip>("FluxLab/Audio/" + clip);
             if (audio != null)
-                sfx.PlayOneShot(audio, 0.8f);
+                sfx.PlayOneShot(audio, 0.8f * AjustesJuego.NivelEfectos);
         }
 
         RawImage Imagen(Transform padre, string nombre, Texture2D textura, Vector2 posicion, float ancho, float alto = -1f)

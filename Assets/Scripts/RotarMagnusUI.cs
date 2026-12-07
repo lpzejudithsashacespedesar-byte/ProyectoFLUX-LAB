@@ -57,6 +57,9 @@ namespace FluxLab
             ultimoClick = Time.time;
         }
 
+        /// <summary>
+        /// Convierte el desplazamiento horizontal del cursor en un giro del modelo y guarda la velocidad para continuar con inercia al soltar.
+        /// </summary>
         public void OnDrag(PointerEventData eventData)
         {
             if (modelo3D == null) return;
@@ -74,6 +77,9 @@ namespace FluxLab
             estaArrastrando = false;
         }
 
+        /// <summary>
+        /// Recupera la orientación inicial del modelo y cancela cualquier giro pendiente.
+        /// </summary>
         public void RestablecerRotacion()
         {
             if (modelo3D != null)

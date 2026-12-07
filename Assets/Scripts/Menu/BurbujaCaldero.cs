@@ -2,6 +2,7 @@ using UnityEngine;
 
 namespace FluxLab
 {
+    // Hace subir y oscilar una burbuja del caldero del menú, y la devuelve a su boca cuando llega arriba.
     public class BurbujaCaldero : MonoBehaviour
     {
         public float velocidad = 28f;

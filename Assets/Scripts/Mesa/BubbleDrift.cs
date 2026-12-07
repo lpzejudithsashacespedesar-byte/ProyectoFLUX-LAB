@@ -2,6 +2,7 @@ using UnityEngine;
 
 namespace FluxLab
 {
+    // Desplaza las burbujas de la mesa con oscilación lateral y una altura límite.
     public class BubbleDrift : MonoBehaviour
     {
         public float speed = 36f;
