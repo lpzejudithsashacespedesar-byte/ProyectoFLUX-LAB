@@ -101,8 +101,6 @@ namespace FluxLab
 
         GameObject resultRoot;
         ResultadoFrascos resultadoCompartido;
-        int IngredientesEnBandeja => TrayOrder.Length;
-
         void BarajarBandeja()
         {
             if (!vistaJardin || cartas.Count != TrayOrder.Length)
@@ -163,6 +161,8 @@ namespace FluxLab
         bool magnusFinalCelebra;
         RectTransform[] confeti;
         AudioSource sfx;
+        AudioSource musicaAmbiente;
+        AudioSource sonidoBurbujas;
 
         int score;
         int roundIndex;
@@ -1484,55 +1484,25 @@ namespace FluxLab
 
         void BuildTrayJardin(Transform parent)
         {
-            const float bandejaAncho = 1509f;
-            const float bandejaAlto = 174f;
-            const float cartaAncho = 206f;
-            const float cartaAlto = 149f;
-            const float cartaCentroY = 80.5f;
-            float[] cartaCentroX = { 137f, 382f, 628f, 876f, 1123f, 1373f };
-            const float ancho = 1352f;
-            float k = ancho / bandejaAncho;
-            int cantidad = Mathf.Min(IngredientesEnBandeja, cartaCentroX.Length);
-            float corte = cantidad < cartaCentroX.Length
-                ? (cartaCentroX[cantidad - 1] + cartaCentroX[cantidad]) * 0.5f
-                : bandejaAncho;
-            float anchoVisible = corte * k;
-            float alto = bandejaAlto * k;
-            var centro = new Vector2(-40f, -440f);
-
-            var marco = new GameObject("BandejaRecorte", typeof(RectTransform), typeof(RectMask2D));
-            marco.transform.SetParent(parent, false);
-            var marcoRt = marco.GetComponent<RectTransform>();
-            marcoRt.anchorMin = marcoRt.anchorMax = new Vector2(0.5f, 0.5f);
-            marcoRt.pivot = new Vector2(0.5f, 0.5f);
-            marcoRt.sizeDelta = new Vector2(anchoVisible, alto);
-            marcoRt.anchoredPosition = centro;
-
-            var arte = Nivel3UI.SpriteUI("bandeja");
-            CreateImage(marco.transform, "Bandeja", arte, new Vector2((ancho - anchoVisible) * 0.5f, 0f), new Vector2(ancho, alto), false);
-
-            for (int i = 0; i < cantidad; i++)
+            Sprite arte = Nivel3UI.SpriteUI("bandeja");
+            for (int i = 0; i < TrayOrder.Length; i++)
             {
                 IngredientKind kind = TrayOrder[i];
                 Ing info = catalog[kind];
-                float cx = (cartaCentroX[i] - corte * 0.5f) * k;
-                float cy = (bandejaAlto * 0.5f - cartaCentroY) * k;
-                var carta = CreateImage(marco.transform, "Carta_" + kind, solid, new Vector2(cx, cy), new Vector2(cartaAncho * k, cartaAlto * k), false);
-                carta.color = new Color(1f, 1f, 1f, 0.01f);
-                carta.raycastTarget = true;
+                Vector2 posicion = BandejaIngredientes.Posicion(i, TrayOrder.Length);
+                var carta = BandejaIngredientes.CrearCarta(parent, kind, posicion, arte, null, out Graphic marco);
                 var boton = carta.gameObject.AddComponent<Button>();
-                boton.targetGraphic = carta;
-                boton.transition = Selectable.Transition.None;
+                boton.targetGraphic = marco;
                 boton.navigation = new Navigation { mode = Navigation.Mode.None };
                 IngredientKind captured = kind;
                 boton.onClick.AddListener(() => TryAdd(captured));
-                carta.gameObject.AddComponent<HoverScale>().scale = 1.06f;
-                cartas[kind] = carta.rectTransform;
+                carta.gameObject.AddComponent<HoverScale>().scale = 1.08f;
+                cartas[kind] = carta;
 
-                CreateImage(carta.transform, "Gema", Spr(info.Sprite), new Vector2(0f, 16f), new Vector2(64f, 64f), true);
+                CreateImage(carta.transform, "Gema", Spr(info.Sprite), new Vector2(0f, BandejaIngredientes.AlturaGema), new Vector2(64f, 64f), true);
                 var name = MakeText(carta.transform, info.Nombre, 25, Hex("#fff3da"), FontStyle.Bold);
                 name.rectTransform.anchoredPosition = new Vector2(0f, -36f);
-                name.rectTransform.sizeDelta = new Vector2(170f, 34f);
+                name.rectTransform.sizeDelta = new Vector2(BandejaIngredientes.TamanoCarta.x - 10f, 34f);
                 AddOutline(name, new Color(0.1f, 0.05f, 0.03f, 0.75f));
                 var numero = MakeText(carta.transform, (i + 1).ToString(), 22, Hex("#fff3da"), FontStyle.Bold);
                 numero.name = "Numero";
@@ -1541,7 +1511,7 @@ namespace FluxLab
                 AddOutline(numero, new Color(0.1f, 0.05f, 0.03f, 0.75f));
             }
 
-            var vaciar = Nivel3UI.BotonConArte(parent, "boton_ancho", "Vaciar", new Vector2(790f, centro.y), new Vector2(252f, 95f), Vaciar, 34);
+            var vaciar = Nivel3UI.BotonConArte(parent, "boton_ancho", "Vaciar", new Vector2(790f, BandejaIngredientes.Posicion(0, TrayOrder.Length).y), new Vector2(252f, 95f), Vaciar, 34);
             if (vaciar.transform.childCount > 0)
                 vaciar.transform.GetChild(0).GetComponent<RectTransform>().anchoredPosition = new Vector2(26f, 0f);
             Nivel3UI.Icono(vaciar.transform, "pocion.png", new Vector2(-66f, 0f), 48f);
@@ -1591,11 +1561,10 @@ namespace FluxLab
             tituloTaller.rectTransform.sizeDelta = new Vector2(400f, 90f);
             AddOutline(tituloTaller, sombra);
 
-            Nivel3UI.BotonConArte(parent, "boton_ancho", "Pausa", new Vector2(-798f, 268f), new Vector2(200f, 79f), Pausar, 28);
-            var salir = Nivel3UI.BotonConArte(parent, "boton_ancho", "Salir", new Vector2(-582f, 268f), new Vector2(200f, 79f), PedirSalir, 28);
-            if (salir.transform.childCount > 0)
-                salir.transform.GetChild(0).GetComponent<RectTransform>().anchoredPosition = new Vector2(18f, 0f);
-            Nivel3UI.Icono(salir.transform, "puerta.png", new Vector2(-58f, 0f), 34f);
+            var ajustes = Nivel3UI.BotonConArte(parent, "boton_cuadrado", "", new Vector2(-780f, 268f),
+                new Vector2(96f, 92f), Pausar);
+            ajustes.name = "Ajustes";
+            Nivel3UI.Icono(ajustes.transform, "engranaje.png", Vector2.zero, 56f);
 
             var placaRonda = Nivel3UI.Placa(parent, "placa_ronda", new Vector2(640f, 398f), new Vector2(330f, 125f));
             roundLabel = MakeText(placaRonda.transform, "Ronda 1 / 3", 32, texto, FontStyle.Normal);
@@ -1616,11 +1585,14 @@ namespace FluxLab
                 return;
 
             panelPausa = VentanaSalida("Pausa");
-            var pausa = Nivel3UI.Panel(panelPausa.transform, "Panel", Vector2.zero, new Vector2(700f, 520f));
-            Nivel3UI.Texto(pausa.transform, "Pausa", 64, Hex("#4a2c17"), new Vector2(0f, 150f), new Vector2(560f, 80f));
-            Nivel3UI.Texto(pausa.transform, "El caldero espera.\nTómate tu tiempo.", 32, Hex("#6a4b32"), new Vector2(0f, 40f), new Vector2(560f, 90f));
-            Nivel3UI.Boton(pausa.transform, "Continuar", new Vector2(0f, -70f), new Vector2(420f, 96f), Continuar, 36);
-            Nivel3UI.Boton(pausa.transform, "Salir", new Vector2(0f, -185f), new Vector2(360f, 88f), PedirSalir, 32);
+            var pausa = Nivel3UI.Panel(panelPausa.transform, "Panel", Vector2.zero, new Vector2(600f, 640f));
+            Nivel3UI.Texto(pausa.transform, "Pausa", 52, Hex("#4a2c17"), new Vector2(0f, 218f), new Vector2(400f, 64f));
+            Nivel3UI.Texto(pausa.transform, "El caldero espera.", 24, Hex("#6a4b32"), new Vector2(0f, 160f), new Vector2(380f, 60f));
+            CrearBotonAudio(pausa.transform, true, new Vector2(-60f, 80f));
+            CrearBotonAudio(pausa.transform, false, new Vector2(60f, 80f));
+            Nivel3UI.Boton(pausa.transform, "Continuar", new Vector2(0f, -28f), new Vector2(300f, 96f), Continuar, 28);
+            Nivel3UI.Boton(pausa.transform, "Reiniciar", new Vector2(0f, -128f), new Vector2(260f, 86f), BeginSession, 24);
+            Nivel3UI.Boton(pausa.transform, "Salir", new Vector2(0f, -222f), new Vector2(240f, 82f), PedirSalir, 24);
             panelPausa.SetActive(false);
 
             panelSalir = VentanaSalida("ConfirmarSalir");
@@ -1630,6 +1602,38 @@ namespace FluxLab
             Nivel3UI.Boton(confirmar.transform, "Sí, salir", new Vector2(-190f, -110f), new Vector2(330f, 96f), VolverAlMenu, 32);
             Nivel3UI.Boton(confirmar.transform, "No, seguir", new Vector2(190f, -110f), new Vector2(330f, 96f), CancelarSalir, 32);
             panelSalir.SetActive(false);
+        }
+
+        void CrearBotonAudio(Transform panel, bool esMusica, Vector2 posicion)
+        {
+            Image apagado = null;
+            void ActualizarIcono() =>
+                apagado.gameObject.SetActive(!(esMusica ? AjustesJuego.MusicaActiva : AjustesJuego.EfectosActivos));
+
+            void Alternar()
+            {
+                if (esMusica)
+                {
+                    AjustesJuego.MusicaActiva = !AjustesJuego.MusicaActiva;
+                    if (musicaAmbiente != null)
+                        musicaAmbiente.volume = 0.28f * AjustesJuego.NivelMusica;
+                }
+                else
+                {
+                    AjustesJuego.EfectosActivos = !AjustesJuego.EfectosActivos;
+                    if (sonidoBurbujas != null)
+                        sonidoBurbujas.volume = 0.16f * AjustesJuego.NivelEfectos;
+                }
+
+                ActualizarIcono();
+            }
+
+            var boton = Nivel3UI.BotonConArte(panel, "boton_cuadrado", "", posicion, new Vector2(92f, 92f), Alternar);
+            var icono = Nivel3UI.Icono(boton.transform, esMusica ? "musica.png" : "sonido.png", Vector2.zero, 52f);
+            apagado = Nivel3UI.Imagen(icono.transform, "Apagado", solid, Vector2.zero, new Vector2(64f, 8f));
+            apagado.color = Hex("#d64545");
+            apagado.rectTransform.localRotation = Quaternion.Euler(0f, 0f, -45f);
+            ActualizarIcono();
         }
 
         GameObject VentanaSalida(string nombre)
@@ -2215,8 +2219,8 @@ namespace FluxLab
         {
             sfx = gameObject.AddComponent<AudioSource>();
             sfx.playOnAwake = false;
-            PlayLoop("ambiente", 0.28f * AjustesJuego.NivelMusica);
-            PlayLoop("burbujas", 0.16f * AjustesJuego.NivelEfectos);
+            musicaAmbiente = PlayLoop("ambiente", 0.28f * AjustesJuego.NivelMusica);
+            sonidoBurbujas = PlayLoop("burbujas", 0.16f * AjustesJuego.NivelEfectos);
         }
 
         Image CreateSocket(Transform parent, Vector2 position, float size)
@@ -2498,11 +2502,11 @@ namespace FluxLab
             rect.offsetMax = offsetMax;
         }
 
-        void PlayLoop(string clipName, float volume)
+        AudioSource PlayLoop(string clipName, float volume)
         {
             var clip = Resources.Load<AudioClip>("FluxLab/Audio/" + clipName);
             if (clip == null)
-                return;
+                return null;
 
             var source = gameObject.AddComponent<AudioSource>();
             source.clip = clip;
@@ -2510,6 +2514,7 @@ namespace FluxLab
             source.volume = volume;
             source.playOnAwake = false;
             source.Play();
+            return source;
         }
 
         void ConstruirPoderes(Transform parent)
